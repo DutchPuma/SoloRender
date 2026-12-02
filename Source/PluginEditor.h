@@ -27,6 +27,9 @@ public:
     juce::Rectangle<int> getTooltipBounds (const juce::String& tipText, juce::Point<int> screenPos,
                                            juce::Rectangle<int> parentArea) override;
     void drawTooltip (juce::Graphics&, const juce::String& text, int width, int height) override;
+
+    juce::Font getPopupMenuFont() override;
+    void drawPopupMenuBackground (juce::Graphics&, int width, int height) override;
 };
 
 /** Knop met een getekend icoon (afspelen/stop), zonder tekst. */
@@ -103,6 +106,7 @@ private:
     void startOrStop();
     void setAdvancedVisible (bool shouldShow);
 
+    void paintBackground (juce::Graphics&);
     void paintHeader (juce::Graphics&);
     void paintProgress (juce::Graphics&);
     void paintStatusPill (juce::Graphics&, juce::Rectangle<float> area);
@@ -172,6 +176,8 @@ private:
     bool editorDirty = false;
     bool advancedVisible = false;
     float pulse = 0.0f;
+    juce::Image backgroundCache;
+    juce::String backgroundKey;   // achtergrond (verlopen, raster, korrel) wordt maar één keer getekend
 
     static constexpr int baseHeight = 680;
     static constexpr int advancedHeight = 230;

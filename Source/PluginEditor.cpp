@@ -4,25 +4,51 @@ namespace
 {
 namespace col
 {
-const juce::Colour bg       { 0xff0f1216 };
-const juce::Colour bgTop    { 0xff151a21 };
-const juce::Colour card     { 0xff181d24 };
-const juce::Colour cardHi   { 0xff1f252e };
-const juce::Colour rowHi    { 0xff222a35 };
-const juce::Colour border   { 0xff2a313c };
-const juce::Colour field    { 0xff11151a };
-const juce::Colour text     { 0xffe8ebf0 };
-const juce::Colour dim      { 0xff8a94a3 };
-const juce::Colour faint    { 0xff545e6c };
+const juce::Colour bg       { 0xff0a0c10 };
+const juce::Colour bgTop    { 0xff12151c };
+const juce::Colour card     { 0xff161a22 };
+const juce::Colour cardLo   { 0xff11141a };
+const juce::Colour cardHi   { 0xff1e242e };
+const juce::Colour rowHi    { 0xff1c2330 };
+const juce::Colour border   { 0xff262d39 };
+const juce::Colour borderHi { 0xff36404f };
+const juce::Colour field    { 0xff0c0f14 };
+const juce::Colour text     { 0xfff3f5f8 };
+const juce::Colour dim      { 0xff9aa4b4 };
+const juce::Colour faint    { 0xff5b6576 };
 const juce::Colour accent   { 0xffff7a2f };   // oranje, past bij FL
-const juce::Colour green    { 0xff4fd58c };
-const juce::Colour red      { 0xffff5a5f };
+const juce::Colour accent2  { 0xffffb648 };   // goud: tweede kleur van het verloop
+const juce::Colour cool     { 0xff5b7cff };   // koele gloed rechtsonder
+const juce::Colour green    { 0xff3ddc97 };
+const juce::Colour red      { 0xffff4d5e };
 const juce::Colour amber    { 0xffffc24a };
 } // namespace col
 
+/** Avenir Next op de Mac (strak, "premium"), anders het systeemlettertype. */
 juce::Font font (float height, bool bold = false)
 {
+   #if JUCE_MAC
+    return juce::Font (juce::FontOptions ("Avenir Next", bold ? "Demi Bold" : "Medium", height));
+   #else
     return juce::Font (juce::FontOptions (height, bold ? juce::Font::bold : juce::Font::plain));
+   #endif
+}
+
+/** Kleine hoofdletters met wat extra ruimte tussen de letters (koppen, labels). */
+juce::Font capsFont (float height)
+{
+    return font (height, true).withExtraKerningFactor (0.14f);
+}
+
+/** Cijfers in een vaste breedte (insert-nummers, tijden). */
+juce::Font monoFont (float height, bool bold = false)
+{
+   #if JUCE_MAC
+    return juce::Font (juce::FontOptions ("Menlo", bold ? "Bold" : "Regular", height));
+   #else
+    return juce::Font (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(), height,
+                                          bold ? juce::Font::bold : juce::Font::plain));
+   #endif
 }
 
 /** "Track 12" -> "12", "Mix" -> "MIX". */
@@ -32,15 +58,58 @@ juce::String shortName (const juce::String& name)
     return digits.isNotEmpty() ? digits : name.substring (0, 4).toUpperCase();
 }
 
-void drawCard (juce::Graphics& g, juce::Rectangle<int> r)
+juce::ColourGradient accentGradient (juce::Rectangle<float> r)
 {
-    if (r.isEmpty())
+    return juce::ColourGradient (col::accent2, r.getX(), r.getY(), col::accent, r.getRight(), r.getBottom(), false);
+}
+
+/** Zachte gloed rond een vorm: ringen buiten de vorm met afnemende dekking (de vorm zelf blijft vrij). */
+void drawGlow (juce::Graphics& g, juce::Rectangle<float> r, float radius, juce::Colour c, float size = 8.0f)
+{
+    constexpr int steps = 6;
+    const float step = size / (float) steps;
+
+    for (int i = 0; i < steps; ++i)
+    {
+        const float grow = step * ((float) i + 0.5f);
+        const float a = 0.22f * (1.0f - (float) i / (float) steps);
+        g.setColour (c.withMultipliedAlpha (a * a * 2.5f));
+        g.drawRoundedRectangle (r.expanded (grow), radius + grow, step + 0.5f);
+    }
+}
+
+/** Kaart: schaduw, glas-achtig verloop, lichte rand bovenaan. Optioneel een gekleurde gloed. */
+void drawCard (juce::Graphics& g, juce::Rectangle<int> area, juce::Colour glow = juce::Colours::transparentBlack)
+{
+    if (area.isEmpty())
         return;
 
-    g.setColour (col::card);
-    g.fillRoundedRectangle (r.toFloat(), 10.0f);
-    g.setColour (col::border);
-    g.drawRoundedRectangle (r.toFloat().reduced (0.5f), 10.0f, 1.0f);
+    const auto r = area.toFloat();
+    constexpr float radius = 14.0f;
+
+    juce::Path shape;
+    shape.addRoundedRectangle (r, radius);
+    juce::DropShadow (juce::Colours::black.withAlpha (0.55f), 22, { 0, 8 }).drawForPath (g, shape);
+
+    if (! glow.isTransparent())
+        drawGlow (g, r, radius, glow, 10.0f);
+
+    g.setGradientFill (juce::ColourGradient (col::card, 0.0f, r.getY(), col::cardLo, 0.0f, r.getBottom(), false));
+    g.fillPath (shape);
+
+    // licht van bovenaf: een vage gloed in de bovenste rand
+    {
+        juce::ColourGradient sheen (juce::Colours::white.withAlpha (0.035f), 0.0f, r.getY(),
+                                    juce::Colours::transparentWhite, 0.0f, r.getY() + 60.0f, false);
+        g.setGradientFill (sheen);
+        g.fillRoundedRectangle (r.withHeight (juce::jmin (60.0f, r.getHeight())), radius);
+    }
+
+    // rand: bovenaan lichter dan onderaan
+    juce::ColourGradient edge (glow.isTransparent() ? col::borderHi : glow.withAlpha (0.55f), 0.0f, r.getY(),
+                               col::border.withAlpha (0.6f), 0.0f, r.getBottom(), false);
+    g.setGradientFill (edge);
+    g.drawRoundedRectangle (r.reduced (0.5f), radius, 1.0f);
 }
 
 constexpr int rowHeight = 48;      // 34 voor de bediening + een regel routing eronder
@@ -113,10 +182,11 @@ juce::Rectangle<int> SoloLookAndFeel::getTooltipBounds (const juce::String& tipT
 void SoloLookAndFeel::drawTooltip (juce::Graphics& g, const juce::String& text, int width, int height)
 {
     const auto r = juce::Rectangle<float> ((float) width, (float) height);
-    g.fillAll (col::cardHi);
-    g.setColour (col::accent.withAlpha (0.55f));
+    g.setGradientFill (juce::ColourGradient (col::cardHi, 0.0f, 0.0f, col::card, 0.0f, r.getBottom(), false));
+    g.fillAll();
+    g.setColour (col::borderHi);
     g.drawRect (r, 1.0f);
-    g.setColour (col::accent);
+    g.setGradientFill (accentGradient (r.withWidth (3.0f)));
     g.fillRect (r.withWidth (3.0f));   // oranje streepje links, zoals de rest van de plugin
 
     layoutTooltip (text).draw (g, r.reduced (14.0f, 10.0f).withTrimmedLeft (2.0f));
@@ -125,52 +195,94 @@ void SoloLookAndFeel::drawTooltip (juce::Graphics& g, const juce::String& text, 
 void SoloLookAndFeel::drawButtonBackground (juce::Graphics& g, juce::Button& button, const juce::Colour& backgroundColour,
                                             bool isMouseOverButton, bool isButtonDown)
 {
-    auto r = button.getLocalBounds().toFloat().reduced (0.5f);
-    auto c = backgroundColour;
+    const auto r = button.getLocalBounds().toFloat().reduced (0.5f);
+    const float radius = juce::jmin (9.0f, r.getHeight() * 0.32f);
+    const bool primary = backgroundColour == col::accent;
+    const bool danger = backgroundColour == col::red;
+    const float alpha = button.isEnabled() ? 1.0f : 0.4f;
 
-    if (! button.isEnabled())
-        c = c.withMultipliedAlpha (0.4f);
-    else if (isButtonDown)
-        c = c.darker (0.15f);
-    else if (isMouseOverButton)
-        c = c.brighter (0.12f);
-
-    g.setColour (c);
-    g.fillRoundedRectangle (r, 7.0f);
-
-    if (backgroundColour != col::accent)
+    if (primary || danger)
     {
-        g.setColour (isMouseOverButton ? col::faint : col::border);
-        g.drawRoundedRectangle (r, 7.0f, 1.0f);
+        // Hoofdknop: verloop oranje -> goud (of rood bij Stop), glans bovenaan
+        auto top = primary ? col::accent2 : col::red.brighter (0.25f);
+        auto bottom = primary ? col::accent : col::red.darker (0.15f);
+
+        if (isButtonDown)            { top = top.darker (0.15f); bottom = bottom.darker (0.15f); }
+        else if (isMouseOverButton)  { top = top.brighter (0.10f); bottom = bottom.brighter (0.10f); }
+
+        g.setGradientFill (juce::ColourGradient (top.withMultipliedAlpha (alpha), 0.0f, r.getY(),
+                                                 bottom.withMultipliedAlpha (alpha), 0.0f, r.getBottom(), false));
+        g.fillRoundedRectangle (r, radius);
+
+        g.setGradientFill (juce::ColourGradient (juce::Colours::white.withAlpha (0.28f * alpha), 0.0f, r.getY(),
+                                                 juce::Colours::transparentWhite, 0.0f, r.getCentreY(), false));
+        g.fillRoundedRectangle (r.reduced (1.0f).withHeight (r.getHeight() * 0.5f), radius - 1.0f);
+
+        g.setColour (juce::Colours::black.withAlpha (0.25f * alpha));
+        g.drawRoundedRectangle (r, radius, 1.0f);
+        return;
     }
+
+    // Gewone knop: donker glas met een lichte rand bovenaan
+    auto c = backgroundColour;
+    if (isButtonDown)            c = c.darker (0.2f);
+    else if (isMouseOverButton)  c = c.brighter (0.15f);
+
+    g.setGradientFill (juce::ColourGradient (c.brighter (0.08f).withMultipliedAlpha (alpha), 0.0f, r.getY(),
+                                             c.darker (0.12f).withMultipliedAlpha (alpha), 0.0f, r.getBottom(), false));
+    g.fillRoundedRectangle (r, radius);
+
+    g.setColour (juce::Colours::white.withAlpha (0.06f * alpha));
+    g.drawHorizontalLine ((int) r.getY() + 1, r.getX() + radius, r.getRight() - radius);
+
+    g.setColour ((isMouseOverButton ? col::accent.withAlpha (0.55f) : col::borderHi).withMultipliedAlpha (alpha));
+    g.drawRoundedRectangle (r, radius, 1.0f);
 }
 
 juce::Font SoloLookAndFeel::getTextButtonFont (juce::TextButton& button, int buttonHeight)
 {
-    const bool primary = button.findColour (juce::TextButton::buttonColourId) == col::accent;
-    return font (juce::jmin (15.0f, (float) buttonHeight * 0.45f), primary);
+    const auto c = button.findColour (juce::TextButton::buttonColourId);
+    const bool primary = c == col::accent || c == col::red;
+    return font (juce::jmin (primary ? 16.0f : 14.0f, (float) buttonHeight * 0.46f), primary || button.getToggleState());
 }
 
 void SoloLookAndFeel::drawToggleButton (juce::Graphics& g, juce::ToggleButton& button, bool isMouseOverButton, bool)
 {
     const auto bounds = button.getLocalBounds().toFloat();
     const float h = juce::jmin (18.0f, bounds.getHeight() - 4.0f);
-    const float w = h * 1.8f;
-    auto pill = juce::Rectangle<float> (bounds.getX() + 1.0f, bounds.getCentreY() - h * 0.5f, w, h);
+    const float w = h * 1.85f;
+    const auto pill = juce::Rectangle<float> (bounds.getX() + 1.0f, bounds.getCentreY() - h * 0.5f, w, h);
     const bool on = button.getToggleState();
+    const float alpha = button.isEnabled() ? 1.0f : 0.45f;
 
-    g.setColour (on ? col::accent : (isMouseOverButton ? col::faint : col::border));
-    g.fillRoundedRectangle (pill, h * 0.5f);
+    if (on)
+    {
+        g.setGradientFill (accentGradient (pill));
+        g.setOpacity (alpha);
+        g.fillRoundedRectangle (pill, h * 0.5f);
+        g.setOpacity (1.0f);
+    }
+    else
+    {
+        g.setColour (col::field.withMultipliedAlpha (alpha));
+        g.fillRoundedRectangle (pill, h * 0.5f);
+        g.setColour ((isMouseOverButton ? col::faint : col::borderHi).withMultipliedAlpha (alpha));
+        g.drawRoundedRectangle (pill.reduced (0.5f), h * 0.5f, 1.0f);
+    }
 
+    // knopje met een kleine schaduw
     const float knob = h - 4.0f;
     const float x = on ? pill.getRight() - knob - 2.0f : pill.getX() + 2.0f;
-    g.setColour (on ? col::bg : col::dim);
-    g.fillEllipse (x, pill.getY() + 2.0f, knob, knob);
+    const auto k = juce::Rectangle<float> (x, pill.getY() + 2.0f, knob, knob);
+    g.setColour (juce::Colours::black.withAlpha (0.35f * alpha));
+    g.fillEllipse (k.translated (0.0f, 1.0f));
+    g.setColour ((on ? juce::Colours::white : col::dim).withMultipliedAlpha (alpha));
+    g.fillEllipse (k);
 
     if (button.getButtonText().isNotEmpty())
     {
-        g.setColour (button.isEnabled() ? col::text : col::faint);
-        g.setFont (font (14.0f));
+        g.setColour (button.isEnabled() ? (on ? col::text : col::dim) : col::faint);
+        g.setFont (font (13.5f));
         g.drawFittedText (button.getButtonText(), bounds.withTrimmedLeft (w + 9.0f).toNearestInt(),
                           juce::Justification::centredLeft, 1);
     }
@@ -178,19 +290,21 @@ void SoloLookAndFeel::drawToggleButton (juce::Graphics& g, juce::ToggleButton& b
 
 void SoloLookAndFeel::drawComboBox (juce::Graphics& g, int width, int height, bool, int, int, int, int, juce::ComboBox& box)
 {
-    auto r = juce::Rectangle<float> (0.0f, 0.0f, (float) width, (float) height).reduced (0.5f);
-    g.setColour (col::field);
-    g.fillRoundedRectangle (r, 7.0f);
-    g.setColour (box.hasKeyboardFocus (true) ? col::accent : col::border);
-    g.drawRoundedRectangle (r, 7.0f, 1.0f);
+    const auto r = juce::Rectangle<float> (0.0f, 0.0f, (float) width, (float) height).reduced (0.5f);
+    const float radius = juce::jmin (9.0f, r.getHeight() * 0.32f);
+
+    g.setGradientFill (juce::ColourGradient (col::field, 0.0f, 0.0f, col::cardLo, 0.0f, r.getBottom(), false));
+    g.fillRoundedRectangle (r, radius);
+    g.setColour (box.hasKeyboardFocus (true) || box.isMouseOver (true) ? col::accent.withAlpha (0.6f) : col::borderHi);
+    g.drawRoundedRectangle (r, radius, 1.0f);
 
     juce::Path arrow;
-    const float cx = (float) width - 14.0f, cy = (float) height * 0.5f;
+    const float cx = (float) width - 15.0f, cy = (float) height * 0.5f;
     arrow.startNewSubPath (cx - 4.0f, cy - 2.0f);
     arrow.lineTo (cx, cy + 2.0f);
     arrow.lineTo (cx + 4.0f, cy - 2.0f);
-    g.setColour (col::dim);
-    g.strokePath (arrow, juce::PathStrokeType (1.6f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    g.setColour (box.isEnabled() ? col::accent2 : col::faint);
+    g.strokePath (arrow, juce::PathStrokeType (1.7f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
 }
 
 juce::PopupMenu::Options SoloLookAndFeel::getOptionsForComboBoxPopupMenu (juce::ComboBox& box, juce::Label& label)
@@ -233,45 +347,61 @@ void SoloLookAndFeel::drawScrollbar (juce::Graphics& g, juce::ScrollBar&, int x,
 {
     auto thumb = isScrollbarVertical ? juce::Rectangle<int> (x + width / 2 - 2, thumbStartPosition, 4, thumbSize)
                                      : juce::Rectangle<int> (thumbStartPosition, y + height / 2 - 2, thumbSize, 4);
-    g.setColour (isMouseOver ? col::faint : col::border);
+    g.setColour (isMouseOver ? col::accent.withAlpha (0.7f) : col::borderHi);
     g.fillRoundedRectangle (thumb.toFloat(), 2.0f);
+}
+
+juce::Font SoloLookAndFeel::getPopupMenuFont() { return font (14.5f); }
+
+void SoloLookAndFeel::drawPopupMenuBackground (juce::Graphics& g, int width, int height)
+{
+    const auto r = juce::Rectangle<float> ((float) width, (float) height);
+    g.setGradientFill (juce::ColourGradient (col::cardHi, 0.0f, 0.0f, col::card, 0.0f, r.getBottom(), false));
+    g.fillAll();
+    g.setColour (col::borderHi);
+    g.drawRect (r, 1.0f);
 }
 
 //==============================================================================
 void IconButton::paintButton (juce::Graphics& g, bool isMouseOver, bool isDown)
 {
-    auto r = getLocalBounds().toFloat().reduced (0.5f);
+    const auto r = getLocalBounds().toFloat().reduced (0.5f);
+    const float radius = juce::jmin (9.0f, r.getHeight() * 0.32f);
     const bool on = getToggleState();
-    auto c = on ? col::accent : col::cardHi;
+    const float alpha = isEnabled() ? 1.0f : 0.4f;
 
-    if (! isEnabled())
-        c = c.withMultipliedAlpha (0.4f);
-    else if (isDown)
-        c = c.darker (0.15f);
-    else if (isMouseOver)
-        c = c.brighter (0.12f);
-
-    g.setColour (c);
-    g.fillRoundedRectangle (r, 7.0f);
-
-    if (! on)
+    if (on)
     {
-        g.setColour (isMouseOver ? col::faint : col::border);
-        g.drawRoundedRectangle (r, 7.0f, 1.0f);
+        g.setGradientFill (accentGradient (r));
+        g.setOpacity (alpha);
+        g.fillRoundedRectangle (r, radius);
+        g.setOpacity (1.0f);
+    }
+    else
+    {
+        auto c = col::cardHi;
+        if (isDown)          c = c.darker (0.2f);
+        else if (isMouseOver) c = c.brighter (0.15f);
+        g.setGradientFill (juce::ColourGradient (c.brighter (0.08f), 0.0f, r.getY(), c.darker (0.12f), 0.0f, r.getBottom(), false));
+        g.setOpacity (alpha);
+        g.fillRoundedRectangle (r, radius);
+        g.setOpacity (1.0f);
+        g.setColour (isMouseOver ? col::accent.withAlpha (0.55f) : col::borderHi);
+        g.drawRoundedRectangle (r, radius, 1.0f);
     }
 
     const auto centre = r.getCentre();
-    g.setColour (on ? col::bg : (isEnabled() ? col::text : col::faint));
+    g.setColour (on ? juce::Colours::white : (isEnabled() ? (isMouseOver ? col::accent2 : col::text) : col::faint));
 
     if (icon == Icon::play)
     {
         juce::Path p;
-        p.addTriangle (centre.x - 4.0f, centre.y - 6.0f, centre.x - 4.0f, centre.y + 6.0f, centre.x + 6.0f, centre.y);
+        p.addTriangle (centre.x - 3.5f, centre.y - 5.5f, centre.x - 3.5f, centre.y + 5.5f, centre.x + 5.5f, centre.y);
         g.fillPath (p);
     }
     else
     {
-        g.fillRoundedRectangle (juce::Rectangle<float> (10.0f, 10.0f).withCentre (centre), 2.0f);
+        g.fillRoundedRectangle (juce::Rectangle<float> (9.0f, 9.0f).withCentre (centre), 2.0f);
     }
 }
 
@@ -358,24 +488,44 @@ void InsertRow::refresh (const SoloRenderAudioProcessor::TrackRow& row, const So
 
 void InsertRow::paint (juce::Graphics& g)
 {
-    auto r = getLocalBounds().toFloat().reduced (2.0f, 2.0f);
-
-    if (rowSelected || isActivePass)
-    {
-        g.setColour (isActivePass ? col::accent.withAlpha (0.12f) : col::rowHi);
-        g.fillRoundedRectangle (r, 7.0f);
-    }
+    const auto r = getLocalBounds().toFloat().reduced (3.0f, 2.0f);
 
     if (isActivePass)
     {
-        g.setColour (col::accent);
-        g.fillRoundedRectangle (r.withWidth (3.0f), 1.5f);
+        // de stem die nu gerenderd wordt: oranje gloed van links
+        g.setGradientFill (juce::ColourGradient (col::accent.withAlpha (0.22f), r.getX(), 0.0f,
+                                                 col::accent.withAlpha (0.03f), r.getRight(), 0.0f, false));
+        g.fillRoundedRectangle (r, 9.0f);
+        g.setColour (col::accent.withAlpha (0.45f));
+        g.drawRoundedRectangle (r.reduced (0.5f), 9.0f, 1.0f);
+        g.setGradientFill (accentGradient (r.withWidth (3.0f)));
+        g.fillRoundedRectangle (r.withWidth (3.0f).reduced (0.0f, 6.0f), 1.5f);
+    }
+    else if (rowSelected)
+    {
+        g.setGradientFill (juce::ColourGradient (col::rowHi, 0.0f, r.getY(), col::rowHi.darker (0.25f), 0.0f, r.getBottom(), false));
+        g.fillRoundedRectangle (r, 9.0f);
+        g.setColour (juce::Colours::white.withAlpha (0.05f));
+        g.drawRoundedRectangle (r.reduced (0.5f), 9.0f, 1.0f);
+    }
+    else
+    {
+        // dunne scheidingslijn tussen niet-gekozen rijen
+        g.setColour (col::border.withAlpha (0.5f));
+        g.drawHorizontalLine (getHeight() - 1, r.getX() + 12.0f, r.getRight() - 12.0f);
     }
 
-    g.setColour (rowSelected ? col::text : col::faint);
-    g.setFont (font (12.0f, true));
-    g.drawText (juce::String (track).paddedLeft ('0', 2), juce::Rectangle<int> (44, 0, 26, rowTop),
-                juce::Justification::centredLeft);
+    // insert-nummer in een klein vakje
+    {
+        const auto numArea = juce::Rectangle<float> (44.0f, (float) rowTop * 0.5f - 10.0f, 26.0f, 20.0f);
+        g.setColour (rowSelected ? col::field : col::field.withAlpha (0.5f));
+        g.fillRoundedRectangle (numArea, 5.0f);
+        g.setColour (rowSelected ? col::borderHi : col::border);
+        g.drawRoundedRectangle (numArea.reduced (0.5f), 5.0f, 1.0f);
+        g.setColour (isActivePass ? col::accent2 : (rowSelected ? col::text : col::faint));
+        g.setFont (monoFont (11.5f, true));
+        g.drawText (juce::String (track).paddedLeft ('0', 2), numArea, juce::Justification::centred);
+    }
 
     // Routing onder de naam: waar gaat het geluid heen, wat komt erin, en sidechains
     if (routeAudio.isNotEmpty() || routeSidechain.isNotEmpty())
@@ -383,11 +533,10 @@ void InsertRow::paint (juce::Graphics& g)
         auto line = juce::Rectangle<int> (name.getX() + 4, rowTop - 3, listenButton.getRight() - name.getX() - 4, getHeight() - rowTop);
         g.setFont (font (11.0f));
 
-        juce::GlyphArrangement ga;
-        ga.addLineOfText (g.getCurrentFont(), routeAudio, 0.0f, 0.0f);
-        const int audioW = juce::jmin (line.getWidth(), juce::roundToInt (ga.getBoundingBox (0, -1, true).getWidth()) + 14);
+        const int audioW = juce::jmin (line.getWidth(),
+                                       juce::roundToInt (juce::GlyphArrangement::getStringWidth (g.getCurrentFont(), routeAudio)) + 16);
 
-        g.setColour (col::dim);
+        g.setColour (rowSelected ? col::dim : col::faint);
         g.drawFittedText (routeAudio, line.removeFromLeft (audioW), juce::Justification::centredLeft, 1, 0.8f);
 
         if (routeSidechain.isNotEmpty())
@@ -395,33 +544,44 @@ void InsertRow::paint (juce::Graphics& g)
             auto text = routeSidechain;
             if (sidechainOff)
                 text << "  (uit bij render)";
-            g.setColour (sidechainOff ? col::dim.withAlpha (0.7f) : col::amber);
-            g.drawFittedText (text, line, juce::Justification::centredLeft, 1, 0.8f);
+
+            // klein label-achtig vlakje achter de sidechain-tekst
+            const float tw = juce::GlyphArrangement::getStringWidth (g.getCurrentFont(), text) + 14.0f;
+            const auto chip = line.toFloat().withWidth (juce::jmin (tw, (float) line.getWidth())).reduced (0.0f, 1.5f);
+            const auto c = sidechainOff ? col::faint : col::amber;
+            g.setColour (c.withAlpha (0.12f));
+            g.fillRoundedRectangle (chip, chip.getHeight() * 0.5f);
+            g.setColour (c);
+            g.drawFittedText (text, chip.toNearestInt().reduced (7, 0), juce::Justification::centredLeft, 1, 0.8f);
         }
     }
 
     if (groupName.isNotEmpty())
     {
         // label: deze insert gaat samen met andere in de stem "Lead"
-        const auto tagArea = juce::Rectangle<int> (name.getRight() - 112, 0, 90, rowTop).reduced (0, 9);
+        const auto tagArea = juce::Rectangle<int> (name.getRight() - 112, 0, 90, rowTop).reduced (0, 8).toFloat();
         const auto text = juce::String::fromUTF8 ("\xe2\x86\x92 ") + groupName;
-        g.setColour (col::accent.withAlpha (0.14f));
-        g.fillRoundedRectangle (tagArea.toFloat(), 6.0f);
-        g.setColour (col::accent);
+        g.setColour (col::accent.withAlpha (0.16f));
+        g.fillRoundedRectangle (tagArea, tagArea.getHeight() * 0.5f);
+        g.setColour (col::accent.withAlpha (0.5f));
+        g.drawRoundedRectangle (tagArea.reduced (0.5f), tagArea.getHeight() * 0.5f, 1.0f);
+        g.setColour (col::accent2);
         g.setFont (font (11.0f, true));
-        g.drawFittedText (text, tagArea.reduced (6, 0), juce::Justification::centred, 1);
+        g.drawFittedText (text, tagArea.toNearestInt().reduced (6, 0), juce::Justification::centred, 1);
     }
 
     if (isDone)
     {
-        // vinkje
+        // vinkje in een groen rondje
         const auto at = juce::Point<float> ((float) name.getRight() - 14.0f, (float) rowTop * 0.5f);
+        g.setColour (col::green.withAlpha (0.16f));
+        g.fillEllipse (juce::Rectangle<float> (18.0f, 18.0f).withCentre (at));
         juce::Path tick;
-        tick.startNewSubPath (at.x - 5.0f, at.y);
-        tick.lineTo (at.x - 1.5f, at.y + 3.5f);
-        tick.lineTo (at.x + 5.0f, at.y - 4.0f);
+        tick.startNewSubPath (at.x - 4.0f, at.y + 0.5f);
+        tick.lineTo (at.x - 1.0f, at.y + 3.0f);
+        tick.lineTo (at.x + 4.5f, at.y - 3.0f);
         g.setColour (col::green);
-        g.strokePath (tick, juce::PathStrokeType (2.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        g.strokePath (tick, juce::PathStrokeType (1.8f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
     }
 }
 
@@ -711,16 +871,27 @@ void SoloRenderAudioProcessorEditor::refreshBatches()
 //==============================================================================
 void SoloRenderAudioProcessorEditor::paint (juce::Graphics& g)
 {
-    g.setGradientFill (juce::ColourGradient (col::bgTop, 0.0f, 0.0f, col::bg, 0.0f, (float) getHeight() * 0.6f, false));
-    g.fillAll();
-
+    paintBackground (g);
     paintHeader (g);
 
-    for (auto r : { insertsCard, renderCard, progressCard, shareCard })
-        drawCard (g, r);
+    const bool capture = status.mode == SoloRenderAudioProcessor::captureMode;
+    const bool running = capture && status.armed && ! status.allDone && ! status.passNames.isEmpty();
+    const auto progressGlow = status.errorText.isNotEmpty() ? col::red
+                            : (capture && status.allDone && ! status.passNames.isEmpty()) ? col::green
+                            : status.recording ? col::red
+                            : running ? col::accent
+                            : juce::Colours::transparentBlack;
 
-    if (advancedVisible)
-        drawCard (g, advancedCard);
+    // De kaarten zelf zitten in de achtergrond-cache (schaduwen zijn duur om 30x per seconde te tekenen).
+    // Alleen de gloed om de voortgangskaart is "levend".
+    if (! progressGlow.isTransparent() && ! progressCard.isEmpty())
+    {
+        const auto r = progressCard.toFloat();
+        const float wave = 0.5f + 0.5f * std::sin (pulse * (status.recording ? 2.5f : 1.0f));
+        drawGlow (g, r, 14.0f, progressGlow, 8.0f + 4.0f * wave);
+        g.setColour (progressGlow.withAlpha (0.35f + 0.25f * wave));
+        g.drawRoundedRectangle (r.reduced (0.5f), 14.0f, 1.2f);
+    }
 
     int selectedCount = 0;
 
@@ -734,13 +905,17 @@ void SoloRenderAudioProcessorEditor::paint (juce::Graphics& g)
 
     // Kolomkoppen boven de lijst
     {
-        auto h = insertsCard.reduced (14, 0).withTop (listViewport.getY() - 18).withHeight (16);
+        auto h = insertsCard.reduced (14, 0).withTop (listViewport.getY() - 20).withHeight (16);
         g.setColour (col::faint);
-        g.setFont (font (11.0f, true));
+        g.setFont (capsFont (10.0f));
         g.drawText ("STEM", h.withTrimmedLeft (6).withWidth (40), juce::Justification::centredLeft);
-        g.drawText ("NAAM  (dubbelklik = hernoemen)", h.withTrimmedLeft (78), juce::Justification::centredLeft);
+        g.drawText ("NAAM  /  ROUTING", h.withTrimmedLeft (84), juce::Justification::centredLeft);
         g.drawText ("FX", h.withTrimmedRight (52).removeFromRight (40), juce::Justification::centred);
         g.drawText ("LUISTER", h.removeFromRight (56), juce::Justification::centred);
+
+        g.setGradientFill (juce::ColourGradient (col::border, (float) h.getX(), 0.0f,
+                                                 col::border.withAlpha (0.0f), (float) h.getRight(), 0.0f, false));
+        g.fillRect (h.toFloat().withY ((float) h.getBottom() + 2.0f).withHeight (1.0f));
     }
 
     if (! status.scriptConnected && ! noListArea.isEmpty())
@@ -801,8 +976,93 @@ void SoloRenderAudioProcessorEditor::paint (juce::Graphics& g)
 
     paintProgress (g);
 
-    g.setColour (col::border);
-    g.drawHorizontalLine (footerArea.getY() - 1, (float) footerArea.getX(), (float) footerArea.getRight());
+    // voetregel: lijn die naar de randen vervaagt
+    {
+        const auto y = (float) footerArea.getY() - 1.0f;
+        juce::ColourGradient line (col::borderHi.withAlpha (0.0f), (float) footerArea.getX(), y,
+                                   col::borderHi.withAlpha (0.0f), (float) footerArea.getRight(), y, false);
+        line.addColour (0.5, col::borderHi);
+        g.setGradientFill (line);
+        g.fillRect (juce::Rectangle<float> ((float) footerArea.getX(), y, (float) footerArea.getWidth(), 1.0f));
+    }
+}
+
+void SoloRenderAudioProcessorEditor::paintBackground (juce::Graphics& g)
+{
+    const int w = getWidth(), h = getHeight();
+
+    // Opnieuw tekenen als de grootte of de indeling van de kaarten verandert
+    // Op een Retina-scherm op de echte pixel-resolutie tekenen, anders worden randen wazig
+    const float scale = juce::jlimit (1.0f, 3.0f, g.getInternalContext().getPhysicalPixelScaleFactor());
+    const auto key = juce::String (w) + "x" + juce::String (h) + "@" + juce::String (scale, 2) + "|" + insertsCard.toString() + "|" + renderCard.toString()
+                   + "|" + progressCard.toString() + "|" + shareCard.toString() + "|"
+                   + (advancedVisible ? advancedCard.toString() : juce::String());
+
+    if (backgroundCache.isNull() || key != backgroundKey)
+    {
+        backgroundKey = key;
+        const int pw = juce::jmax (1, juce::roundToInt ((float) w * scale));
+        const int ph = juce::jmax (1, juce::roundToInt ((float) h * scale));
+        backgroundCache = juce::Image (juce::Image::RGB, pw, ph, false);
+
+        auto bgContext = std::make_unique<juce::Graphics> (backgroundCache);
+        auto& bg = *bgContext;
+        bg.addTransform (juce::AffineTransform::scale (scale));
+        const auto r = juce::Rectangle<float> ((float) w, (float) h);
+
+        bg.setGradientFill (juce::ColourGradient (col::bgTop, 0.0f, 0.0f, col::bg, 0.0f, r.getHeight(), false));
+        bg.fillAll();
+
+        // warme gloed linksboven, koele gloed rechtsonder
+        bg.setGradientFill (juce::ColourGradient (col::accent.withAlpha (0.13f), r.getX() + r.getWidth() * 0.12f, r.getY() - 40.0f,
+                                                  col::accent.withAlpha (0.0f), r.getX() + r.getWidth() * 0.55f, r.getY() + r.getHeight() * 0.45f, true));
+        bg.fillAll();
+        bg.setGradientFill (juce::ColourGradient (col::cool.withAlpha (0.08f), r.getRight(), r.getBottom(),
+                                                  col::cool.withAlpha (0.0f), r.getRight() - r.getWidth() * 0.5f, r.getBottom() - r.getHeight() * 0.5f, true));
+        bg.fillAll();
+
+        // fijn raster, heel zacht
+        bg.setColour (juce::Colours::white.withAlpha (0.018f));
+        for (int x = 0; x < w; x += 24)
+            bg.fillRect ((float) x, 0.0f, 1.0f, (float) h);
+        for (int y = 0; y < h; y += 24)
+            bg.fillRect (0.0f, (float) y, (float) w, 1.0f);
+
+        // vignet: randen iets donkerder
+        bg.setGradientFill (juce::ColourGradient (juce::Colours::transparentBlack, r.getCentreX(), r.getCentreY(),
+                                                  juce::Colours::black.withAlpha (0.35f), 0.0f, 0.0f, true));
+        bg.fillAll();
+
+        bgContext.reset();   // eerst de tekencontext sluiten, dan pixels aanpassen
+
+        // korrel, zodat de verlopen niet "streperig" worden
+        {
+            juce::Random rng (1234);
+            juce::Image::BitmapData data (backgroundCache, juce::Image::BitmapData::readWrite);
+
+            for (int y = 0; y < ph; ++y)
+                for (int x = 0; x < pw; ++x)
+                {
+                    const auto c = data.getPixelColour (x, y);
+                    const int n = rng.nextInt (5) - 2;   // -2..+2 op 255
+                    data.setPixelColour (x, y, juce::Colour ((juce::uint8) juce::jlimit (0, 255, (int) c.getRed() + n),
+                                                             (juce::uint8) juce::jlimit (0, 255, (int) c.getGreen() + n),
+                                                             (juce::uint8) juce::jlimit (0, 255, (int) c.getBlue() + n)));
+                }
+        }
+
+        // kaarten (met schaduw) erin
+        juce::Graphics cards (backgroundCache);
+        cards.addTransform (juce::AffineTransform::scale (scale));
+
+        for (auto card : { insertsCard, renderCard, progressCard, shareCard })
+            drawCard (cards, card);
+
+        if (advancedVisible)
+            drawCard (cards, advancedCard);
+    }
+
+    g.drawImage (backgroundCache, juce::Rectangle<float> ((float) w, (float) h));
 }
 
 void SoloRenderAudioProcessorEditor::paintCardTitle (juce::Graphics& g, juce::Rectangle<int> card, const juce::String& title,
@@ -811,17 +1071,30 @@ void SoloRenderAudioProcessorEditor::paintCardTitle (juce::Graphics& g, juce::Re
     if (card.isEmpty())
         return;
 
-    auto r = card.reduced (16, 0).withTop (card.getY() + 10).withHeight (22);
+    auto r = card.reduced (18, 0).withTop (card.getY() + 11).withHeight (22);
+
+    // klein verloop-streepje voor de titel
+    const auto mark = juce::Rectangle<float> ((float) r.getX(), (float) r.getCentreY() - 6.0f, 3.0f, 12.0f);
+    g.setGradientFill (accentGradient (mark));
+    g.fillRoundedRectangle (mark, 1.5f);
+    r.removeFromLeft (11);
+
+    const auto caps = capsFont (12.5f);
+    const auto upper = title.toUpperCase();
     g.setColour (col::text);
-    g.setFont (font (15.0f, true));
-    g.drawText (title, r, juce::Justification::centredLeft);
+    g.setFont (caps);
+    g.drawText (upper, r, juce::Justification::centredLeft);
 
     if (extra.isNotEmpty())
     {
-        g.setColour (col::dim);
-        g.setFont (font (12.0f));
-        g.drawText (extra, r.withTrimmedLeft ((int) juce::GlyphArrangement::getStringWidth (font (15.0f, true), title) + 10),
-                    juce::Justification::centredLeft);
+        auto e = r.withTrimmedLeft ((int) juce::GlyphArrangement::getStringWidth (caps, upper) + 12);
+        const float tw = juce::GlyphArrangement::getStringWidth (font (11.5f, true), extra) + 16.0f;
+        const auto chip = e.toFloat().withWidth (tw).withSizeKeepingCentre (tw, 19.0f);
+        g.setColour (col::accent.withAlpha (0.12f));
+        g.fillRoundedRectangle (chip, 9.5f);
+        g.setColour (col::accent2);
+        g.setFont (font (11.5f, true));
+        g.drawText (extra, chip, juce::Justification::centred);
     }
 }
 
@@ -829,37 +1102,77 @@ void SoloRenderAudioProcessorEditor::paintHeader (juce::Graphics& g)
 {
     auto r = headerArea;
 
-    auto logo = r.removeFromLeft (30).toFloat().withSizeKeepingCentre (22.0f, 22.0f);
-    g.setColour (col::accent);
-    g.fillRoundedRectangle (logo.removeFromTop (6.0f), 3.0f);
-    logo.removeFromTop (2.0f);
-    g.setColour (col::accent.withAlpha (0.65f));
-    g.fillRoundedRectangle (logo.removeFromTop (6.0f).withTrimmedRight (6.0f), 3.0f);
-    logo.removeFromTop (2.0f);
-    g.setColour (col::accent.withAlpha (0.35f));
-    g.fillRoundedRectangle (logo.removeFromTop (6.0f).withTrimmedRight (11.0f), 3.0f);
+    // Logo: afgerond vierkant met verloop en drie "stems" erin
+    {
+        const auto logo = r.removeFromLeft (40).toFloat().withSizeKeepingCentre (38.0f, 38.0f);
+        drawGlow (g, logo, 11.0f, col::accent, 9.0f);
+        g.setGradientFill (accentGradient (logo));
+        g.fillRoundedRectangle (logo, 11.0f);
+        g.setGradientFill (juce::ColourGradient (juce::Colours::white.withAlpha (0.35f), 0.0f, logo.getY(),
+                                                 juce::Colours::transparentWhite, 0.0f, logo.getCentreY(), false));
+        g.fillRoundedRectangle (logo.reduced (1.0f).withHeight (logo.getHeight() * 0.5f), 10.0f);
 
-    r.removeFromLeft (8);
-    auto titleArea = r.removeFromLeft (300);
-    g.setColour (col::text);
-    g.setFont (font (21.0f, true));
-    g.drawText ("SoloRender", titleArea.removeFromTop (r.getHeight() / 2 + 4), juce::Justification::bottomLeft);
+        auto bars = logo.reduced (9.0f, 10.5f);
+        const float bh = 3.6f, gap = (bars.getHeight() - 3.0f * bh) / 2.0f;
+        const float widths[] = { 1.0f, 0.72f, 0.45f };
+        for (int i = 0; i < 3; ++i)
+        {
+            const auto b = juce::Rectangle<float> (bars.getX(), bars.getY() + (float) i * (bh + gap), bars.getWidth() * widths[i], bh);
+            g.setColour (juce::Colours::white.withAlpha (i == 0 ? 0.98f : (i == 1 ? 0.8f : 0.6f)));
+            g.fillRoundedRectangle (b, bh * 0.5f);
+        }
+    }
+
+    r.removeFromLeft (14);
+    auto titleArea = r.removeFromLeft (320);
+
+    // Woordmerk: "Solo" wit, "Render" in verloop
+    {
+        auto line = titleArea.removeFromTop (r.getHeight() / 2 + 6);
+        const auto f = font (24.0f, true);
+        g.setFont (f);
+        g.setColour (col::text);
+        g.drawText ("Solo", line, juce::Justification::bottomLeft);
+        const int soloW = (int) std::ceil (juce::GlyphArrangement::getStringWidth (f, "Solo"));
+        auto renderArea = line.withTrimmedLeft (soloW + 1);
+        g.setGradientFill (accentGradient (renderArea.toFloat().withWidth (90.0f)));
+        g.drawText ("Render", renderArea, juce::Justification::bottomLeft);
+    }
+
     g.setColour (col::dim);
-    g.setFont (font (11.0f));
-    g.drawText ("STEMS ZOALS ZE IN DE MIX KLINKEN", titleArea, juce::Justification::topLeft);
+    g.setFont (capsFont (9.5f));
+    g.drawText ("STEMS ZOALS ZE IN DE MIX KLINKEN", titleArea.withTrimmedTop (2), juce::Justification::topLeft);
 
-    auto right = r.removeFromRight (420);
-    paintStatusPill (g, right.removeFromRight (200).toFloat().withSizeKeepingCentre (200.0f, 28.0f));
+    auto right = r.removeFromRight (440);
+    paintStatusPill (g, right.removeFromRight (210).toFloat().withSizeKeepingCentre (210.0f, 30.0f));
 
-    // Verbinding met FL
-    right.removeFromRight (12);
-    const bool ok = status.scriptConnected;
-    const auto dotArea = right.removeFromRight (180);
-    g.setColour (ok ? col::green : col::faint);
-    g.fillEllipse ((float) dotArea.getX(), (float) dotArea.getCentreY() - 4.0f, 8.0f, 8.0f);
-    g.setColour (ok ? col::dim : col::faint);
-    g.setFont (font (12.0f));
-    g.drawText (ok ? "FL verbonden" : "FL-script niet verbonden", dotArea.withTrimmedLeft (14), juce::Justification::centredLeft);
+    // Verbinding met FL als eigen pil
+    right.removeFromRight (10);
+    {
+        const bool ok = status.scriptConnected;
+        const auto text = ok ? juce::String ("FL verbonden") : juce::String ("FL niet verbonden");
+        const float tw = juce::GlyphArrangement::getStringWidth (font (12.0f, true), text) + 36.0f;
+        const auto pill = right.toFloat().withLeft ((float) right.getRight() - tw).withSizeKeepingCentre (tw, 30.0f);
+        const auto c = ok ? col::green : col::faint;
+
+        g.setColour (col::field.withAlpha (0.8f));
+        g.fillRoundedRectangle (pill, 15.0f);
+        g.setColour (col::borderHi);
+        g.drawRoundedRectangle (pill.reduced (0.5f), 15.0f, 1.0f);
+
+        const auto dot = juce::Rectangle<float> (8.0f, 8.0f).withCentre ({ pill.getX() + 15.0f, pill.getCentreY() });
+        if (ok)
+        {
+            g.setColour (c.withAlpha (0.25f + 0.15f * (0.5f + 0.5f * std::sin (pulse))));
+            g.fillEllipse (dot.expanded (4.0f));
+        }
+        g.setColour (c);
+        g.fillEllipse (dot);
+
+        g.setColour (ok ? col::text : col::faint);
+        g.setFont (font (12.0f, true));
+        g.drawText (text, pill.withTrimmedLeft (26.0f), juce::Justification::centredLeft);
+    }
 }
 
 void SoloRenderAudioProcessorEditor::paintStatusPill (juce::Graphics& g, juce::Rectangle<float> area)
@@ -873,28 +1186,35 @@ void SoloRenderAudioProcessorEditor::paintStatusPill (juce::Graphics& g, juce::R
     else if (status.listening > 0)                        { text = "LUISTEREN " + juce::String (status.listening); c = col::accent; }
     else if (capture && status.recording)                 { text = "OPNAME";            c = col::red; blink = true; }
     else if (capture && status.allDone)                   { text = "KLAAR";             c = col::green; }
-    else if (capture && status.rendering)                 { text = status.renderInVst ? "RENDER LOOPT" : "KLAAR VOOR EXPORT"; c = col::accent; }
+    else if (capture && status.rendering)                 { text = status.renderInVst ? "RENDER LOOPT" : "KLAAR VOOR EXPORT"; c = col::accent; blink = true; }
     else if (capture && status.armed)                     { text = "KLAAR VOOR EXPORT"; c = col::accent; }
-    else if (capture)                                     { text = "STANDBY";           c = col::faint; }
+    else if (capture)                                     { text = "STANDBY";           c = col::dim; }
     else if (status.mode == 2)                            { text = "UIT";               c = col::faint; }
     else                                                  { text = status.audible ? "KLINKT" : "STIL";
                                                             c = status.audible ? col::green : col::amber; }
 
-    const float textW = juce::GlyphArrangement::getStringWidth (font (12.0f, true), text);
-    auto pill = area.withLeft (area.getRight() - (textW + 34.0f));
+    const auto f = capsFont (11.0f);
+    const float textW = juce::GlyphArrangement::getStringWidth (f, text);
+    const auto pill = area.withLeft (area.getRight() - (textW + 40.0f));
+    const float wave = 0.5f + 0.5f * std::sin (pulse * 2.0f);
 
-    g.setColour (c.withAlpha (0.14f));
+    if (blink)
+        drawGlow (g, pill, pill.getHeight() * 0.5f, c, 5.0f + 3.0f * wave);
+
+    g.setGradientFill (juce::ColourGradient (c.withAlpha (0.22f), 0.0f, pill.getY(), c.withAlpha (0.08f), 0.0f, pill.getBottom(), false));
     g.fillRoundedRectangle (pill, pill.getHeight() * 0.5f);
-    g.setColour (c.withAlpha (0.55f));
+    g.setColour (c.withAlpha (0.6f));
     g.drawRoundedRectangle (pill.reduced (0.5f), pill.getHeight() * 0.5f, 1.0f);
 
-    const float alpha = blink ? 0.45f + 0.55f * (0.5f + 0.5f * std::sin (pulse * 2.0f)) : 1.0f;
-    g.setColour (c.withAlpha (alpha));
-    g.fillEllipse (pill.getX() + 11.0f, pill.getCentreY() - 4.0f, 8.0f, 8.0f);
+    const auto dot = juce::Rectangle<float> (8.0f, 8.0f).withCentre ({ pill.getX() + 15.0f, pill.getCentreY() });
+    g.setColour (c.withAlpha (blink ? 0.2f + 0.25f * wave : 0.2f));
+    g.fillEllipse (dot.expanded (3.5f));
+    g.setColour (c.withAlpha (blink ? 0.55f + 0.45f * wave : 1.0f));
+    g.fillEllipse (dot);
 
-    g.setColour (c);
-    g.setFont (font (12.0f, true));
-    g.drawText (text, pill.withTrimmedLeft (25.0f).withTrimmedRight (9.0f), juce::Justification::centredLeft);
+    g.setColour (c.brighter (0.2f));
+    g.setFont (f);
+    g.drawText (text, pill.withTrimmedLeft (27.0f).withTrimmedRight (10.0f), juce::Justification::centredLeft);
 }
 
 void SoloRenderAudioProcessorEditor::paintProgress (juce::Graphics& g)
@@ -958,8 +1278,8 @@ void SoloRenderAudioProcessorEditor::paintProgress (juce::Graphics& g)
     }
 
     g.setColour (titleColour);
-    g.setFont (font (19.0f, true));
-    g.drawFittedText (title, head.removeFromTop (26), juce::Justification::centredLeft, 1);
+    g.setFont (font (21.0f, true));
+    g.drawFittedText (title, head.removeFromTop (28), juce::Justification::centredLeft, 1);
     g.setColour (col::dim);
     g.setFont (font (13.0f));
     g.drawFittedText (sub, head.removeFromTop (20), juce::Justification::centredLeft, 1);
@@ -971,7 +1291,7 @@ void SoloRenderAudioProcessorEditor::paintProgress (juce::Graphics& g)
         auto labels = bar.removeFromBottom (16);
         const float gap = n > 24 ? 2.0f : 5.0f;
         const float segW = ((float) bar.getWidth() - gap * (float) (n - 1)) / (float) n;
-        const float segH = 16.0f;
+        const float segH = 20.0f;
         const float y = (float) bar.getCentreY() - segH * 0.5f;
 
         for (int i = 0; i < n; ++i)
@@ -981,32 +1301,39 @@ void SoloRenderAudioProcessorEditor::paintProgress (juce::Graphics& g)
             const bool active = ! status.allDone && i == status.activeIndex && status.armed;
             const bool dry = i < (int) status.passDry.size() && status.passDry[(size_t) i];
 
+            const float radius = juce::jmin (6.0f, segW * 0.5f);
+
             if (done)
             {
-                g.setColour (col::green.withAlpha (0.85f));
-                g.fillRoundedRectangle (seg, 4.0f);
+                g.setGradientFill (juce::ColourGradient (col::green.brighter (0.25f), 0.0f, seg.getY(),
+                                                         col::green.darker (0.25f), 0.0f, seg.getBottom(), false));
+                g.fillRoundedRectangle (seg, radius);
+                g.setColour (juce::Colours::white.withAlpha (0.18f));
+                g.fillRoundedRectangle (seg.reduced (1.0f).withHeight (seg.getHeight() * 0.45f), radius - 1.0f);
             }
             else if (active)
             {
                 const auto c = status.recording ? col::red : col::accent;
-                const float a = 0.25f + 0.35f * (0.5f + 0.5f * std::sin (pulse * (status.recording ? 2.5f : 1.2f)));
-                g.setColour (c.withAlpha (a));
-                g.fillRoundedRectangle (seg, 4.0f);
+                const float wave = 0.5f + 0.5f * std::sin (pulse * (status.recording ? 2.5f : 1.2f));
+                drawGlow (g, seg, radius, c, 4.0f + 4.0f * wave);
+                g.setGradientFill (juce::ColourGradient ((status.recording ? c.brighter (0.2f) : col::accent2).withAlpha (0.45f + 0.35f * wave), 0.0f, seg.getY(),
+                                                         c.withAlpha (0.35f + 0.3f * wave), 0.0f, seg.getBottom(), false));
+                g.fillRoundedRectangle (seg, radius);
                 g.setColour (c);
-                g.drawRoundedRectangle (seg.reduced (0.75f), 4.0f, 1.5f);
+                g.drawRoundedRectangle (seg.reduced (0.75f), radius, 1.5f);
             }
             else
             {
-                g.setColour (col::cardHi);
-                g.fillRoundedRectangle (seg, 4.0f);
-                g.setColour (dry ? col::amber.withAlpha (0.6f) : col::border);
-                g.drawRoundedRectangle (seg.reduced (0.5f), 4.0f, 1.0f);
+                g.setColour (col::field);
+                g.fillRoundedRectangle (seg, radius);
+                g.setColour (dry ? col::amber.withAlpha (0.6f) : col::borderHi);
+                g.drawRoundedRectangle (seg.reduced (0.5f), radius, 1.0f);
             }
 
             if (segW >= 14.0f)
             {
                 g.setColour (active ? col::text : (done ? col::green : (dry ? col::amber : col::faint)));
-                g.setFont (font (11.0f, active));
+                g.setFont (capsFont (9.5f));
                 g.drawText (shortName (status.passNames[i]),
                             juce::Rectangle<float> (seg.getX() - 4.0f, (float) labels.getY(), segW + 8.0f, 16.0f),
                             juce::Justification::centred);
