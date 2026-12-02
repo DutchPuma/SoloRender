@@ -1,0 +1,34 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Bouwen, testen, pluginval, zip
+        run: bash scripts/make_release.sh
+
+      - name: Release-notities klaarzetten
+        run: |
+          v="${GITHUB_REF_NAME#v}"
+          if [ -f "docs/release-notes-$v.md" ]; then
+            cp "docs/release-notes-$v.md" RELEASE_BODY.md
+          else
+            printf 'SoloRender %s\n\nZie README.md en CHANGELOG.md.\n' "$v" > RELEASE_BODY.md
+          fi
+
+      - name: Publiceren
+        uses: softprops/action-gh-release@v2
+        with:
+          body_path: RELEASE_BODY.md
+          files: |
+            dist/*.zip
+            demo/*.mp4

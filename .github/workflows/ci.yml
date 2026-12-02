@@ -1,0 +1,28 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build-and-validate:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure (universal, Release)
+        run: cmake -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"
+
+      - name: Build
+        run: cmake --build build --config Release -j "$(sysctl -n hw.ncpu)"
+
+      - name: Core tests + nagebootste FL-export
+        run: ctest --test-dir build --output-on-failure
+
+      - name: pluginval (VST3 + AU, strictness 10)
+        run: bash scripts/pluginval.sh 10
+
+      - name: Universeel?
+        run: |
+          file "$(find build/SoloRender_artefacts -name SoloRender -type f -perm -111 -path '*VST3*')" | grep -q "universal binary"

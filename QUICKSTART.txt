@@ -1,0 +1,48 @@
+SoloRender 1.0.0 - in twee minuten in FL Studio
+===============================================
+
+1. INSTALLEREN
+   Open Terminal in deze map en draai:
+
+       bash install.sh
+
+   Dat zet SoloRender.vst3 en SoloRender.component in je pluginmappen en het
+   FL-script in ~/Documents/Image-Line/FL Studio/Settings/Hardware/SoloRender.
+
+2. FL STUDIO LATEN SCANNEN
+   Options > Manage plugins > Find more plugins
+   (VST3-map aanvinken, of "Rescan previously scanned plugins").
+
+3. OP JE SPOREN ZETTEN
+   Zet SoloRender als LAATSTE in de insert-chain van elk spoor dat een stem moet
+   worden (dus na je eigen effecten). Op de Master zet je er een met
+   Mode = Capture (master) en Record stems aan.
+
+4. INSTELLEN
+   Per instance: Mixer track = het spoilernummer van dat spoor.
+   Klik "Geavanceerd" en pas de regel "each:" aan, bijvoorbeeld:
+
+       each: 2-12 !7 +mix
+
+   (+mix rendert de hele mix als referentie mee.)
+
+5. RENDEREN
+   Snelst: klik "Turbo (export)" en daarna "Start render" - de plugin laat FL elke
+   stem zelf exporteren. Of zet Mode = Capture (master) op de Master en doe zelf
+   File > Export > WAV, tot de status "Klaar" zegt.
+   Je krijgt een stem per spoor, door je bussen en sends heen - precies zoals in je mix.
+
+6. TERUGVINDEN
+   De stems staan in ~/Documents/SoloRender/stems/Mix stems/.
+   Knop "Stems folder" in de plugin opent die map.
+
+EERLIJKE GRENZEN
+- Sidechain: een 808 die door de kick wordt weggeduwd, klinkt in zijn eigen stem
+  zonder die ducking. Neem de kick mee in die pass of render die zonder SoloRender.
+- Master-compressie reageert op wat er klinkt: zet SoloRender voor je
+  master-compressor/limiter als de stems opnieuw gemixt worden.
+- Eén instance per spoilernummer.
+- De plugin is niet genotariseerd (ad-hoc getekend). Bij een geblokkeerde plugin:
+  Systeeminstellingen > Privacy en beveiliging > "Toch openen".
+
+Meer: README.md in de repo.

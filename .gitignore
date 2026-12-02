@@ -1,0 +1,19 @@
+# Build
+build/
+build-*/
+dist/
+CMakeUserPresets.json
+*.log
+
+# macOS
+.DS_Store
+
+# Uitvoer van SoloRender (stems, exports, oude backups)
+*.wav
+*.zip
+Mix stems/
+_fl-export/
+.backup-voor-offline-fix/
+
+# Freebuff
+.freebuff/
