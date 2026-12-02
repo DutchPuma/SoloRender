@@ -43,7 +43,8 @@ void drawCard (juce::Graphics& g, juce::Rectangle<int> r)
     g.drawRoundedRectangle (r.toFloat().reduced (0.5f), 10.0f, 1.0f);
 }
 
-constexpr int rowHeight = 34;
+constexpr int rowHeight = 48;      // 34 voor de bediening + een regel routing eronder
+constexpr int rowTop = 34;
 } // namespace
 
 //==============================================================================
@@ -192,6 +193,22 @@ void SoloLookAndFeel::drawComboBox (juce::Graphics& g, int width, int height, bo
     g.strokePath (arrow, juce::PathStrokeType (1.6f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
 }
 
+juce::PopupMenu::Options SoloLookAndFeel::getOptionsForComboBoxPopupMenu (juce::ComboBox& box, juce::Label& label)
+{
+    auto options = LookAndFeel_V4::getOptionsForComboBoxPopupMenu (box, label);
+
+    // Keuzelijsten onderin het venster klappen omhoog open, zodat ze niet buiten beeld vallen.
+    if (auto* top = box.getTopLevelComponent())
+    {
+        const auto centre = top->getLocalPoint (&box, box.getLocalBounds().getCentre());
+
+        if (centre.y > top->getHeight() / 2)
+            options = options.withPreferredPopupDirection (juce::PopupMenu::Options::PopupDirection::upwards);
+    }
+
+    return options;
+}
+
 juce::Font SoloLookAndFeel::getComboBoxFont (juce::ComboBox&) { return font (14.0f); }
 
 void SoloLookAndFeel::fillTextEditorBackground (juce::Graphics& g, int width, int height, juce::TextEditor& editor)
@@ -323,11 +340,18 @@ void InsertRow::refresh (const SoloRenderAudioProcessor::TrackRow& row, const So
     const auto it = status.groupOf.find (track);
     const auto group = it != status.groupOf.end() ? it->second : juce::String();
 
-    if (active != isActivePass || done != isDone || group != groupName)
+    const auto routing = proc.getRoutingText (track);
+    const bool scOff = proc.getNoSidechain();
+
+    if (active != isActivePass || done != isDone || group != groupName
+        || routing.audio != routeAudio || routing.sidechain != routeSidechain || scOff != sidechainOff)
     {
         isActivePass = active;
         isDone = done;
         groupName = group;
+        routeAudio = routing.audio;
+        routeSidechain = routing.sidechain;
+        sidechainOff = scOff;
         repaint();
     }
 }
@@ -350,13 +374,36 @@ void InsertRow::paint (juce::Graphics& g)
 
     g.setColour (rowSelected ? col::text : col::faint);
     g.setFont (font (12.0f, true));
-    g.drawText (juce::String (track).paddedLeft ('0', 2), juce::Rectangle<int> (44, 0, 26, getHeight()),
+    g.drawText (juce::String (track).paddedLeft ('0', 2), juce::Rectangle<int> (44, 0, 26, rowTop),
                 juce::Justification::centredLeft);
+
+    // Routing onder de naam: waar gaat het geluid heen, wat komt erin, en sidechains
+    if (routeAudio.isNotEmpty() || routeSidechain.isNotEmpty())
+    {
+        auto line = juce::Rectangle<int> (name.getX() + 4, rowTop - 3, listenButton.getRight() - name.getX() - 4, getHeight() - rowTop);
+        g.setFont (font (11.0f));
+
+        juce::GlyphArrangement ga;
+        ga.addLineOfText (g.getCurrentFont(), routeAudio, 0.0f, 0.0f);
+        const int audioW = juce::jmin (line.getWidth(), juce::roundToInt (ga.getBoundingBox (0, -1, true).getWidth()) + 14);
+
+        g.setColour (col::dim);
+        g.drawFittedText (routeAudio, line.removeFromLeft (audioW), juce::Justification::centredLeft, 1, 0.8f);
+
+        if (routeSidechain.isNotEmpty())
+        {
+            auto text = routeSidechain;
+            if (sidechainOff)
+                text << "  (uit bij render)";
+            g.setColour (sidechainOff ? col::dim.withAlpha (0.7f) : col::amber);
+            g.drawFittedText (text, line, juce::Justification::centredLeft, 1, 0.8f);
+        }
+    }
 
     if (groupName.isNotEmpty())
     {
         // label: deze insert gaat samen met andere in de stem "Lead"
-        const auto tagArea = juce::Rectangle<int> (name.getRight() - 112, 0, 90, getHeight()).reduced (0, 9);
+        const auto tagArea = juce::Rectangle<int> (name.getRight() - 112, 0, 90, rowTop).reduced (0, 9);
         const auto text = juce::String::fromUTF8 ("\xe2\x86\x92 ") + groupName;
         g.setColour (col::accent.withAlpha (0.14f));
         g.fillRoundedRectangle (tagArea.toFloat(), 6.0f);
@@ -368,7 +415,7 @@ void InsertRow::paint (juce::Graphics& g)
     if (isDone)
     {
         // vinkje
-        const auto at = juce::Point<float> ((float) name.getRight() - 14.0f, (float) getHeight() * 0.5f);
+        const auto at = juce::Point<float> ((float) name.getRight() - 14.0f, (float) rowTop * 0.5f);
         juce::Path tick;
         tick.startNewSubPath (at.x - 5.0f, at.y);
         tick.lineTo (at.x - 1.5f, at.y + 3.5f);
@@ -386,7 +433,7 @@ void InsertRow::mouseDoubleClick (const juce::MouseEvent& e)
 
 void InsertRow::resized()
 {
-    auto r = getLocalBounds().reduced (6, 4);
+    auto r = getLocalBounds().withHeight (rowTop).reduced (6, 4);
     include.setBounds (r.removeFromLeft (36));
     r.removeFromLeft (30);   // nummer
     listenButton.setBounds (r.removeFromRight (30));
@@ -480,6 +527,13 @@ SoloRenderAudioProcessorEditor::SoloRenderAudioProcessorEditor (SoloRenderAudioP
     groupToggle.onClick = [this] { proc.setGroupSimilar (groupToggle.getToggleState()); };
     addAndMakeVisible (groupToggle);
 
+    sidechainToggle.setTooltip ("Sidechain uit tijdens het renderen. Zonder dit zet FL bij solo ook de bron van een sidechain aan "
+                                "(bv. de beat die je vocals laat pompen), en hoor je die in de stem. Met dit aan zet SoloRender "
+                                "die sidechain-routes per stem even uit en daarna precies terug. Nadeel: het pompen/ducken "
+                                "door die sidechain zit dan niet in de stem. In de lijst zie je de sidechains in oranje.");
+    sidechainToggle.onClick = [this] { proc.setNoSidechain (sidechainToggle.getToggleState()); };
+    addAndMakeVisible (sidechainToggle);
+
     startButton.setColour (juce::TextButton::buttonColourId, col::accent);
     startButton.setColour (juce::TextButton::textColourOffId, col::bg);
     startButton.onClick = [this] { startOrStop(); };
@@ -530,6 +584,26 @@ SoloRenderAudioProcessorEditor::SoloRenderAudioProcessorEditor (SoloRenderAudioP
     modeLabel.setText ("Modus", juce::dontSendNotification);
     modeLabel.setFont (font (13.0f));
     addAndMakeVisible (modeLabel);
+
+    formatBox.addItemList (SoloRenderAudioProcessor::wavFormatNames(), 1);
+    formatBox.setSelectedItemIndex (proc.getWavFormat(), juce::dontSendNotification);
+    formatBox.onChange = [this] { proc.setWavFormat (formatBox.getSelectedItemIndex()); };
+    addAndMakeVisible (formatBox);
+
+    {
+        const auto choices = SoloRenderAudioProcessor::tailChoices();
+
+        for (int i = 0; i < choices.size(); ++i)
+            tailBox.addItem (choices[i] == 0 ? juce::String ("Staart: geen") : "Staart: " + juce::String (choices[i]) + " s", i + 1);
+
+        tailBox.setSelectedItemIndex (juce::jmax (0, choices.indexOf (proc.getTailSeconds())), juce::dontSendNotification);
+        tailBox.onChange = [this]
+        {
+            const auto c = SoloRenderAudioProcessor::tailChoices();
+            proc.setTailSeconds (c[juce::jmax (0, tailBox.getSelectedItemIndex())]);
+        };
+        addAndMakeVisible (tailBox);
+    }
 
     modeBox.addItemList ({ "Solo gate", "Mute gate", "Uit", "Capture (master)" }, 1);
     modeBox.setTooltip ("Capture (master): op de Master, neemt per stem op met bussen, sends en master-effecten.");
@@ -972,6 +1046,10 @@ void SoloRenderAudioProcessorEditor::resized()
         f.removeFromLeft (16);
         recordButton.setBounds (f.removeFromLeft (110));
         advancedButton.setBounds (f.removeFromRight (130).reduced (0, 1));
+        f.removeFromRight (10);
+        tailBox.setBounds (f.removeFromRight (juce::jmin (120, juce::jmax (90, f.getWidth() / 3))).reduced (0, 1));
+        f.removeFromRight (8);
+        formatBox.setBounds (f.removeFromRight (juce::jmin (200, juce::jmax (120, f.getWidth() - 8))).reduced (0, 1));
     }
     area.removeFromBottom (10);
 
@@ -1025,7 +1103,7 @@ void SoloRenderAudioProcessorEditor::resized()
             rows[i]->setBounds (0, i * rowHeight, listContent.getWidth(), rowHeight);
     }
 
-    renderCard = area.removeFromTop (178);
+    renderCard = area.removeFromTop (198);
     groupToggle.setBounds (renderCard.reduced (16, 0).withTop (renderCard.getY() + 10).withHeight (22).removeFromRight (196));
     {
         auto r = renderCard.reduced (16, 0).withTrimmedTop (40).withTrimmedBottom (14);
@@ -1043,10 +1121,12 @@ void SoloRenderAudioProcessorEditor::resized()
         exportButton.setBounds (row2);
 
         r.removeFromTop (12);
-        auto row3 = r.removeFromTop (40);
+        auto row3 = r.removeFromTop (60);
         auto toggles = row3.removeFromLeft (150);
         mixToggle.setBounds (toggles.removeFromTop (20));
-        sumToggle.setBounds (toggles);
+        sumToggle.setBounds (toggles.removeFromTop (20));
+        sidechainToggle.setBounds (toggles);
+        row3 = row3.withSizeKeepingCentre (row3.getWidth(), 40);
         startButton.setBounds (row3.withTrimmedLeft (8));
     }
     area.removeFromTop (12);
@@ -1121,6 +1201,8 @@ void SoloRenderAudioProcessorEditor::timerCallback()
         sumToggle.setEnabled (! status.rendering && ! status.summing);
         groupToggle.setToggleState (proc.getGroupSimilar(), juce::dontSendNotification);
         groupToggle.setEnabled (! status.rendering);
+        sidechainToggle.setToggleState (proc.getNoSidechain(), juce::dontSendNotification);
+        sidechainToggle.setEnabled (! status.rendering && proc.canDetectSidechain());
     }
 
     const bool busy = status.rendering || status.listening > 0;
@@ -1132,14 +1214,16 @@ void SoloRenderAudioProcessorEditor::timerCallback()
     mailButton.setEnabled (! zip.busy && zip.path.isNotEmpty());
     weTransferButton.setEnabled (! zip.busy && ! status.recording && ! status.summing);
     chooseFolderButton.setEnabled (! status.rendering && ! zip.busy && ! status.summing);
+    formatBox.setEnabled (! status.rendering && ! status.summing);
+    tailBox.setEnabled (! status.rendering);
     {
-        const auto target = proc.getStemsFolder().getChildFile ("Mix stems").getFullPathName();
+        const auto target = proc.getStemsFolder().getFullPathName();
         const auto home = juce::File::getSpecialLocation (juce::File::userHomeDirectory).getFullPathName();
         chooseFolderButton.setButtonText ("Exportmap:  " + (target.startsWith (home) ? "~" + target.substring (home.length()) : target)
                                           + "   (klik om te wijzigen)");
     }
     chooseFolderButton.setTooltip ("Kies in welke map de stems komen. Nu: " + proc.getStemsFolder().getFullPathName()
-                                   + " (de stems komen in de submap 'Mix stems').");
+                                   + " (de stems komen in een submap per project, bijv. 'puma - congo stems').");
     {
         const auto email = proc.getEmail();
         emailButton.setButtonText (email.isNotEmpty() ? "Aan: " + email : juce::String ("E-mailadres instellen..."));
@@ -1267,8 +1351,8 @@ void SoloRenderAudioProcessorEditor::chooseStemsFolder()
                               }
 
                               safeThis->proc.setStemsFolder (folder);
-                              safeThis->showMessage ("Stems gaan voortaan naar: " + folder.getChildFile ("Mix stems").getFullPathName(),
-                                                     col::green);
+                              safeThis->showMessage ("Stems gaan voortaan naar: " + folder.getFullPathName()
+                                                     + "  (per project een eigen map)", col::green);
                           });
 }
 
@@ -1343,8 +1427,14 @@ void SoloRenderAudioProcessorEditor::setupTooltips()
     noneButton.setTooltip ("Vink alle inserts uit.");
 
     // Renderen
-    batchBox.setTooltip ("Laad een bewaarde selectie: welke inserts aan staan en welke DRY zijn.");
-    saveBatchButton.setTooltip ("Bewaar de aangevinkte inserts en hun FX/DRY-keuze onder een naam. Later heb je ze met een klik terug.");
+    batchBox.setTooltip ("Laad een bewaarde selectie: welke inserts aan staan, welke DRY zijn, en hun namen. "
+                         "Inserts die nog 'Insert 3' heten krijgen de bewaarde naam (eigen namen blijven staan).");
+    saveBatchButton.setTooltip ("Bewaar de aangevinkte inserts, hun FX/DRY-keuze en hun namen onder een naam "
+                                "(bijv. per artiest). Later heb je ze met een klik terug.");
+    formatBox.setTooltip ("Formaat van de stems. 'Zoals FL' = precies wat FL maakt. Een andere samplerate of "
+                          "bitdiepte wordt na de render omgezet (hoogwaardig, met dither bij 16-bit).");
+    tailBox.setTooltip ("Bij renderen in de VST: zoveel seconden na het einde doorgaan, zodat galm en delay "
+                        "uitklinken. Bij Turbo regelt FL de staart zelf (Tail: Leave remainder).");
     deleteBatchButton.setTooltip ("Verwijder de gekozen batch uit de lijst. Je stems blijven gewoon staan.");
     inVstButton.setTooltip ("SoloRender speelt het nummer zelf af en neemt elke stem automatisch op. Je hoeft niets in FL te doen. "
                             "Per stem duurt het zo lang als het nummer.");

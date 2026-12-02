@@ -114,13 +114,32 @@ public:
     //==============================================================================
     // Studio: alles vanuit de plugin (via het FL-script). Alleen op de message thread.
 
+    struct Route
+    {
+        int dest = 0;            // 0 = Master
+        bool sidechain = false;  // send-level 0: alleen sidechain, geen geluid
+    };
+
     struct TrackRow
     {
         int index = 0;
         juce::String name;
         bool used = false;
         bool hasFx = false;
+        std::vector<Route> routes;   // waar deze insert heen gaat (van het FL-script)
+        bool routesKnown = false;
     };
+
+    /** Routing van een insert in mensentaal, voor onder de naam in de lijst.
+        audio: "-> Master" / "-> 9 VOCALS   <- 2 Lead 1, 3 Lead 2"
+        sidechain: "sidechain -> 9 VOCALS" (leeg als er geen sidechain is) */
+    struct RoutingText
+    {
+        juce::String audio, sidechain;
+    };
+    RoutingText getRoutingText (int track) const;
+    /** Kan het script sidechain herkennen (FL 2024 of nieuwer)? */
+    bool canDetectSidechain() const noexcept { return sidechainDetect; }
 
     /** Inserts zoals het FL-script ze doorgeeft (zonder script: 1..16 als voorbeeld). */
     std::vector<TrackRow> getTracks() const;
@@ -164,7 +183,23 @@ public:
         (van de gekozen inserts) vormen. Originelen gaan naar de submap "_origineel". */
     bool getSumToMix() const;
     void setSumToMix (bool on);
-    bool isSumming() const noexcept { return sumBusy.load(); }
+
+    /** "Sidechain uit": tijdens een stem zet het FL-script sidechain-routes van buiten de stem
+        naar de stem even uit (en daarna precies terug). Anders zet FL bij solo de sidechain-bron
+        (bv. de beat) mee aan en hoor je die in de stem. Standaard uit: het is een keuze. */
+    bool getNoSidechain() const;
+    void setNoSidechain (bool on);
+    bool isSumming() const noexcept { return sumBusy.load() || postBusy.load(); }
+
+    /** WAV-formaat van de stems (index in wavFormatNames()). 0 = zoals FL (24-bit, FL's samplerate). */
+    static juce::StringArray wavFormatNames();
+    int getWavFormat() const noexcept { return wavFormatChoice; }
+    void setWavFormat (int index);
+
+    /** Extra seconden na het einde (galm/delay laten uitklinken), bij renderen in de VST. */
+    static juce::Array<int> tailChoices() { return { 0, 2, 5, 10 }; }
+    int getTailSeconds() const noexcept { return tailSecondsSetting; }
+    void setTailSeconds (int seconds);
 
     juce::StringArray getBatchNames() const;
     bool applyBatch (const juce::String& name);
@@ -275,6 +310,7 @@ private:
     std::vector<RenderedFile> renderedFiles;   // deze render, in volgorde
     std::vector<int> mixKeep;                  // referentie-mix: alleen deze inserts (leeg = hele mix)
     int scriptVersion = 0;                     // uit "HI|<versie>"; optellen vraagt versie 4+
+    bool sidechainDetect = true;               // uit "R|..|..|<0/1>": FL kan send-levels lezen
 
     // --- Turbo: FL's export per stem zelf starten (Mac), zie FlAutomation.h
     enum class TurboStep { idle, settle, waitSave, waitRender, rendering };
@@ -321,6 +357,23 @@ private:
     juce::CriticalSection sumLock;
     juce::String sumResult;
     std::atomic<juce::int64> takeStartSample { 0 };
+
+    // --- Na de render: stille stems melden en (zo gekozen) het WAV-formaat omzetten
+    int wavFormatChoice = 0;
+    int tailSecondsSetting = 2;
+    std::atomic<int> tailSamplesNow { 0 };          // audio-thread: hoe lang na stoppen doorschrijven
+    std::atomic<float> lastTakePeak { 0.0f };
+    juce::StringArray silentStems;                  // deze render: stems zonder geluid
+    juce::String doneNote;                          // melding voor na de nabewerking
+    void startPostProcess();
+    void pollPostProcess();
+    void renderFinished (const juce::String& note);
+    juce::String renderTakeName() const;
+    std::thread postThread;
+    std::atomic<bool> postBusy { false };
+    std::atomic<bool> postFinished { false };
+    std::atomic<float> postProgress { 0.0f };
+    juce::String postResult;
 
     std::thread zipThread;
     std::atomic<bool> zipBusy { false };

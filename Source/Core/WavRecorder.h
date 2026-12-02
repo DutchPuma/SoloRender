@@ -52,6 +52,8 @@ public:
     bool hasFile() const noexcept { return fileOpen.load (std::memory_order_relaxed); }
     std::uint64_t framesWritten() const noexcept { return written.load (std::memory_order_relaxed); }
     std::uint64_t framesDropped() const noexcept { return dropped.load (std::memory_order_relaxed); }
+    /** Hoogste absolute samplewaarde sinds beginTake() (0 = volledig stil). */
+    float takePeak() const noexcept { return peak.load (std::memory_order_relaxed); }
     double secondsRecorded() const noexcept
     {
         return sampleRate > 0.0 ? (double) framesWritten() / sampleRate : 0.0;
@@ -82,6 +84,7 @@ private:
     std::atomic<bool> closeRequested { false };
     std::atomic<std::uint64_t> written { 0 };
     std::atomic<std::uint64_t> dropped { 0 };
+    std::atomic<float> peak { 0.0f };
 
     std::thread writer;
 

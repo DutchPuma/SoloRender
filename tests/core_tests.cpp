@@ -365,7 +365,7 @@ static void testDryBatchesBridge()
     expectEqual (compactTrackList ({}), "", "lege lijst");
 
     // batches heen en terug
-    std::vector<Batch> batches { { "Vocals", { 2, 3, 4, 5 }, { 3 } }, { "Lead | dub", { 11 }, {} } };
+    std::vector<Batch> batches { { "Vocals", { 2, 3, 4, 5 }, { 3 }, {} }, { "Lead | dub", { 11 }, {}, {} } };
     const auto text = formatBatches (batches);
     const auto back = parseBatches (text);
     expect (back.size() == 2, "twee batches terug");
@@ -601,6 +601,128 @@ static void testGroups()
     expect (sheet.passes[5].fxOff, "group: dry lid blijft los en dry");
 }
 
+static void testBatchNames()
+{
+    Batch b;
+    b.name = "Puma vocals";
+    b.tracks = { 2, 3, 9 };
+    b.dry = { 3 };
+    b.names = { { 2, "Lead" }, { 3, "Adlibs; dub=1" }, { 9, "Vocals | bus" } };
+
+    const auto text = formatBatches ({ b });
+    const auto back = parseBatches (text);
+    expect (back.size() == 1, "batchnamen: 1 batch terug");
+    if (back.size() == 1)
+    {
+        expect (back[0].tracks == std::vector<int> ({ 2, 3, 9 }) && back[0].dry == std::vector<int> ({ 3 }), "batchnamen: stems en dry blijven");
+        expect (back[0].names.size() == 3, "batchnamen: 3 namen");
+        expect (back[0].names.at (2) == "Lead", "batchnamen: naam 2");
+        expect (back[0].names.at (3) == "Adlibs  dub 1", "batchnamen: ; en = worden spatie");
+        expect (back[0].names.at (9) == "Vocals   bus", "batchnamen: | wordt spatie");
+    }
+
+    // Oude regels zonder 4e kolom blijven werken
+    const auto old = parseBatches ("Oud | 1-3 | 2\n");
+    expect (old.size() == 1 && old[0].names.empty() && old[0].dry == std::vector<int> ({ 2 }), "batchnamen: oud formaat");
+
+    expect (isDefaultTrackName ("Insert 3") && isDefaultTrackName ("Track 12") && isDefaultTrackName ("") && isDefaultTrackName ("  7 "),
+            "standaardnaam: Insert/Track/leeg/cijfer");
+    expect (! isDefaultTrackName ("Lead") && ! isDefaultTrackName ("Lead 2") && ! isDefaultTrackName ("FX"), "standaardnaam: echte namen niet");
+}
+
+static double toneLevel (const std::vector<float>& x, double freq, double rate, size_t from, size_t to)
+{
+    // Amplitude van een sinus op 'freq' (projectie op sin/cos), alleen in [from, to)
+    double sr = 0.0, si = 0.0;
+    for (size_t i = from; i < to; ++i)
+    {
+        const double ph = 6.283185307179586 * freq * (double) i / rate;
+        sr += x[i] * std::cos (ph);
+        si += x[i] * std::sin (ph);
+    }
+    return 2.0 * std::sqrt (sr * sr + si * si) / (double) (to - from);
+}
+
+static void testConvert()
+{
+    namespace fs = std::filesystem;
+    const auto dir = fs::temp_directory_path() / "solorender_convert_test";
+    fs::remove_all (dir);
+    fs::create_directories (dir);
+
+    // 1 kHz + 21 kHz (die laatste moet bij 48k -> 44,1k niet als alias terugkomen) op 48 kHz
+    const int rate = 48000, n = 48000;
+    Channels src (2, std::vector<float> (n));
+    for (int i = 0; i < n; ++i)
+        for (int c = 0; c < 2; ++c)
+            src[c][i] = 0.5f * (float) std::sin (6.283185307179586 * 1000.0 * i / rate)
+                      + (c == 0 ? 0.25f * (float) std::sin (6.283185307179586 * 23000.0 * i / rate) : 0.0f);
+
+    const auto in = (dir / "in.wav").string();
+    writePcm24 (in, src, rate);
+
+    // 48k -> 44,1k, 24-bit
+    {
+        const auto out = (dir / "441.wav").string();
+        std::string err;
+        std::atomic<float> prog { 0.0f };
+        expect (convertWav (in, out, WavFormat { 44100.0, 24 }, err, &prog), "convert: 48k->44,1k lukt (" + err + ")");
+        expect (prog.load() > 0.99f, "convert: voortgang tot 100%");
+
+        WavFileReader r;
+        expect (r.open (out, err), "convert: uitvoer leesbaar");
+        expect (std::abs (r.rate() - 44100.0) < 0.5, "convert: nieuwe samplerate in header");
+        expect (std::abs (r.length() - 44100) <= 1, "convert: lengte klopt (1 s)");
+
+        Channels y;
+        r.read (0, (int) r.length(), y);
+        const double a1k = toneLevel (y[1], 1000.0, 44100.0, 2000, 42000);
+        expect (std::abs (a1k - 0.5) < 0.005, "convert: 1 kHz blijft 0,5 (" + std::to_string (a1k) + ")");
+
+        // 23 kHz zou als 44,1 - 23 = 21,1 kHz terugvouwen: moet weg zijn (< -60 dB t.o.v. 0,25)
+        const double alias = toneLevel (y[0], 21100.0, 44100.0, 2000, 42000);
+        expect (alias < 0.25 * 0.001, "convert: geen aliasing (" + std::to_string (alias) + ")");
+
+        // Precies gelijk lopen (geen vertraging): fase van 1 kHz vergelijken met de ideale sinus
+        double maxErr = 0.0;
+        for (int i = 2000; i < 42000; ++i)
+            maxErr = std::max (maxErr, std::abs ((double) y[1][i] - 0.5 * std::sin (6.283185307179586 * 1000.0 * i / 44100.0)));
+        expect (maxErr < 0.003, "convert: in fase, geen vertraging (" + std::to_string (maxErr) + ")");
+    }
+
+    // Alleen bitdiepte: 16-bit, zelfde samplerate
+    {
+        const auto out = (dir / "16.wav").string();
+        std::string err;
+        expect (convertWav (in, out, WavFormat { 0.0, 16 }, err), "convert: 16-bit lukt");
+        WavFileReader r;
+        expect (r.open (out, err) && r.length() == n && std::abs (r.rate() - rate) < 0.5, "convert: 16-bit lengte/rate gelijk");
+        Channels y;
+        r.read (0, n, y);
+        double maxErr = 0.0;
+        for (int i = 0; i < n; ++i)
+            maxErr = std::max (maxErr, std::abs ((double) y[1][i] - (double) src[1][i]));
+        expect (maxErr < 3.0 / 32768.0, "convert: 16-bit fout binnen dither (" + std::to_string (maxErr * 32768.0) + " LSB)");
+    }
+
+    // 32-bit float + omhoog naar 96k
+    {
+        const auto out = (dir / "96.wav").string();
+        std::string err;
+        expect (convertWav (in, out, WavFormat { 96000.0, 32 }, err), "convert: 96k float lukt");
+        WavFileReader r;
+        expect (r.open (out, err) && std::abs (r.length() - 96000) <= 1, "convert: 96k lengte");
+        Channels y;
+        r.read (0, (int) r.length(), y);
+        const double a1k = toneLevel (y[1], 1000.0, 96000.0, 4000, 92000);
+        expect (std::abs (a1k - 0.5) < 0.005, "convert: 96k 1 kHz blijft 0,5");
+    }
+
+    std::string err;
+    expect (! convertWav (in, in, WavFormat {}, err), "convert: weigert in == uit");
+    fs::remove_all (dir);
+}
+
 int main()
 {
     testParsing();
@@ -614,6 +736,8 @@ int main()
     testSumToMaster();
     testSumFiles();
     testGroups();
+    testConvert();
+    testBatchNames();
 
     std::printf ("\n%d checks, %d failures\n", checks, failures);
     return failures == 0 ? 0 : 1;

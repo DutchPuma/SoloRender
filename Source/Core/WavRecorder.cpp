@@ -90,6 +90,7 @@ void WavRecorder::beginTake() noexcept
     const auto wp = writePos.load (std::memory_order_relaxed);
     readPos.store (wp, std::memory_order_release);
     dropped.store (0, std::memory_order_relaxed);
+    peak.store (0.0f, std::memory_order_relaxed);
     capturing.store (true, std::memory_order_release);
 }
 
@@ -106,17 +107,29 @@ int WavRecorder::pushSome (const float* const* channels, int chans, int offset, 
     const auto space = used >= (std::uint64_t) ringFrames ? 0u : (std::uint64_t) ringFrames - used;
     const int frames = (int) std::min<std::uint64_t> ((std::uint64_t) count, space);
 
+    float blockPeak = 0.0f;
+
     for (int i = 0; i < frames; ++i)
     {
         const auto index = (wp + (std::uint64_t) i) % (std::uint64_t) ringFrames;
         auto* dest = ring.data() + index * (std::uint64_t) numChannels;
 
         for (int ch = 0; ch < numChannels; ++ch)
-            dest[ch] = (ch < chans && channels[ch] != nullptr) ? channels[ch][offset + i] : 0.0f;
+        {
+            const float v = (ch < chans && channels[ch] != nullptr) ? channels[ch][offset + i] : 0.0f;
+            dest[ch] = v;
+            blockPeak = std::max (blockPeak, std::abs (v));
+        }
     }
 
     if (frames > 0)
+    {
         writePos.store (wp + (std::uint64_t) frames, std::memory_order_release);
+
+        // Alleen deze (audio-)thread schrijft 'peak' tijdens een take.
+        if (blockPeak > peak.load (std::memory_order_relaxed))
+            peak.store (blockPeak, std::memory_order_relaxed);
+    }
 
     return frames;
 }

@@ -9,6 +9,9 @@
 #   - zet per stem de goede insert op solo (en bij "dry" zijn effecten tijdelijk uit)
 #   - mute tijdelijk kanalen die rechtstreeks naar de Master gaan (bv. een beat)
 #   - speelt het nummer af en stopt aan het eind (renderen in de VST, zonder File > Export)
+#   - geeft de routing van de mixer door (wat gaat waarheen, audio of sidechain)
+#   - kan sidechain-routes tijdens een stem even uitzetten (als je dat in de plugin aanzet),
+#     zodat bv. de beat die je vocals laat "pompen" niet mee in de vocal-stem komt
 #
 # Plugin en script praten via korte SysEx-berichten over de MIDI-poort "SoloRender" die de
 # plugin zelf aanmaakt. Door "supportedDevices" hierboven koppelt FL dit script daar vanzelf
@@ -22,7 +25,12 @@ import mixer
 import plugins
 import transport
 
-VERSION = "4"
+try:
+    import arrangement                 # tijdselectie in de playlist (FL 20.7+)
+except Exception:
+    arrangement = None
+
+VERSION = "7"
 PLUGIN_NAME = "SoloRender"
 PARAM_NAME = "Solo insert"
 MAX_INSERTS = 500
@@ -47,10 +55,17 @@ _keep_applied = ""         # huidige keep-lijst ("2-5,7"), leeg = niets
 _rendering = False         # wij spelen af voor een opname in de VST
 _render_started = 0
 _last_pos = 0.0
+_sel_end = -1               # einde van de tijdselectie in ticks (-1 = hele nummer)
 
 _sent = {}                 # insert -> laatst verstuurde (naam, used, fx)
 _usage = {}                # insert -> (used, hasfx), af en toe opnieuw berekend
 _usage_tick = -100000
+
+_routes = {}               # insert -> "0a,9s" (a = audio, s = sidechain), af en toe opnieuw berekend
+_sent_routes = {}          # insert -> laatst verstuurde routes
+_nosc = False              # sidechain uit tijdens renderen (keuze in de plugin)
+_nosc_removed = []         # (bron, doel, level) die wij tijdelijk hebben uitgezet
+_level_api = True          # getRouteToLevel bestaat (FL 2024+); anders herkennen we geen sidechain
 
 
 # ----------------------------------------------------------------------------- berichten
@@ -71,7 +86,12 @@ def _encode(direction, fields):
 
 
 def _decode(data):
-    data = bytes(data)
+    if data is None:                      # FL geeft soms een SysEx-event zonder inhoud
+        return None, None
+    try:
+        data = bytes(data)
+    except Exception:
+        return None, None
     if data[:1] == b'\xF0':
         data = data[1:]
     if len(data) < 4 or data[0] != 0x7D or data[1] != 0x53 or data[2] != 0x52:
@@ -145,11 +165,14 @@ def _scan_usage():
                 break
         usage[i] = (i in fed, hasfx)
     _usage = usage
+    _scan_routes()
 
 
 def _send_tracks(full):
     if full or _ticks - _usage_tick > 500:
         _scan_usage()
+    elif not _rendering:
+        _scan_routes()
     changed = 0
     for i in _insert_range():
         try:
@@ -163,6 +186,10 @@ def _send_tracks(full):
             _sent[i] = info
             _send("T", i, name, 1 if used else 0, 1 if hasfx else 0)
             changed += 1
+    for i, text in _routes.items():
+        if full or _sent_routes.get(i) != text:
+            _sent_routes[i] = text
+            _send("R", i, text, 1 if _level_api else 0)
     if full:
         _send("TE", len(list(_insert_range())))
 
@@ -246,6 +273,115 @@ def _routed(src, dst):
         return False
 
 
+def _route_level(src, dst):
+    """Send-level van een bestaande route (0..1), of None als FL dat niet kan vertellen."""
+    global _level_api
+    if not _level_api:
+        return None
+    try:
+        return float(mixer.getRouteToLevel(src, dst))
+    except Exception:
+        _level_api = False
+        return None
+
+
+def _is_sidechain(src, dst):
+    """In FL is een sidechain een route met het send-level op 0: er gaat geen geluid
+    doorheen, de plugins op het doel kunnen het alleen als sidechain-ingang gebruiken."""
+    level = _route_level(src, dst)
+    return level is not None and level < 0.0005
+
+
+def _audio_routed(src, dst):
+    """Gaat er echt geluid van src naar dst (dus geen sidechain)?"""
+    return _routed(src, dst) and not _is_sidechain(src, dst)
+
+
+def _scan_routes():
+    """Routing van de gebruikte inserts: waar gaan ze heen, en is dat audio of sidechain."""
+    global _routes
+    routes = {}
+    count = mixer.trackCount() - 1          # zonder "Current"
+    for i in _insert_range():
+        fed, hasfx = _usage.get(i, (False, False))
+        try:
+            named = not mixer.getTrackName(i).lower().startswith("insert ")
+        except Exception:
+            named = False
+        if not (fed or hasfx or named):
+            continue
+        parts = []
+        for d in range(0, count):
+            if d == i or not _routed(i, d):
+                continue
+            parts.append("%d%s" % (d, "s" if _is_sidechain(i, d) else "a"))
+        routes[i] = ",".join(parts)
+    _routes = routes
+
+
+def _audio_sources(targets):
+    """targets plus alles wat er met geluid (geen sidechain) in uitkomt, stroomopwaarts."""
+    inserts = list(_insert_range())
+    keep = set(targets)
+    todo = list(keep)
+    while todo:
+        k = todo.pop()
+        for i in inserts:
+            if i not in keep and _audio_routed(i, k):
+                keep.add(i)
+                todo.append(i)
+    return keep
+
+
+def _restore_sidechains():
+    global _nosc_removed
+    if not _nosc_removed:
+        return
+    for src, dst, level in _nosc_removed:
+        try:
+            if not _routed(src, dst):
+                mixer.setRouteTo(src, dst, True)
+            if level is not None:
+                mixer.setRouteToLevel(src, dst, level)
+        except Exception as e:
+            print("SoloRender: sidechain %d -> %d terugzetten lukte niet:" % (src, dst), e)
+    _nosc_removed = []
+    try:
+        mixer.afterRoutingChanged()
+    except Exception:
+        pass
+    print("SoloRender: sidechains weer aan")
+
+
+def _cut_sidechains(targets):
+    """Sidechain-routes van buiten de stem naar de stem tijdelijk uit. Anders zet FL bij solo
+    de sidechain-bron (bv. de beat) mee aan, en hoor je die in de stem."""
+    global _nosc_removed
+    _restore_sidechains()
+    if not targets or not _level_api:
+        return
+    stem = _audio_sources(targets)
+    removed = []
+    for src in _insert_range():
+        if src in stem:
+            continue
+        for dst in stem:
+            if _routed(src, dst) and _is_sidechain(src, dst):
+                try:
+                    level = _route_level(src, dst)
+                    mixer.setRouteTo(src, dst, False)
+                    removed.append((src, dst, level))
+                except Exception as e:
+                    print("SoloRender: sidechain %d -> %d uitzetten lukte niet:" % (src, dst), e)
+    _nosc_removed = removed
+    if removed:
+        try:
+            mixer.afterRoutingChanged()
+        except Exception:
+            pass
+        print("SoloRender: sidechain tijdelijk uit:", ", ".join("%d->%d" % (a, b) for a, b, _ in removed))
+
+
 def _keep_closure(selected):
     """De gekozen inserts plus wat ze nodig hebben: bronnen die erin uitkomen (als een
     gekozen insert een bus is) en de bussen/sends waar ze heen gaan. Andere bronnen van
@@ -257,7 +393,7 @@ def _keep_closure(selected):
     while todo:
         k = todo.pop()
         for i in inserts:
-            if i not in keep and _routed(i, k):
+            if i not in keep and (_audio_routed(i, k) if _nosc else _routed(i, k)):
                 keep.add(i)
                 todo.append(i)
     # stroomafwaarts: bussen en sends
@@ -290,6 +426,9 @@ def _set_keep(text):
         if not _applied_solo:
             _mute_direct_to_master(False)
         return
+    # (Sidechain hoeft hier niet uit: wat niet in de lijst zit wordt gemute, en een gemute
+    # bron stuurt ook geen sidechain-signaal. Met "sidechain uit" telt een sidechain-bron
+    # alleen niet mee als "nodig" voor de gekozen inserts.)
     keep = _keep_closure(_parse_list(text))
     for i in _insert_range():
         if i in keep:
@@ -304,16 +443,44 @@ def _set_keep(text):
     print("SoloRender: referentie-mix van inserts", sorted(keep))
 
 
+def _applied_solo_reset():
+    """Solo opnieuw laten toepassen (bv. na het wisselen van de sidechain-keuze)."""
+    global _applied_solo, _keep_applied
+    if _applied_solo:
+        _set_solo(0)
+    _applied_solo = None
+    _keep_applied = None
+
+
 def _apply(solo, dry):
     global _applied_solo
     _set_dry(solo if (dry and solo > 0) else 0)
     if solo != _applied_solo:
+        # eerst sidechains goed zetten, dan pas solo (anders neemt FL de bron mee)
+        if _nosc and solo > 0:
+            _cut_sidechains([solo])
+        else:
+            _restore_sidechains()
         _set_solo(solo)
         _applied_solo = solo
         print("SoloRender: " + ("insert %d solo%s" % (solo, " (dry)" if dry else "") if solo else "geen solo (hele mix)"))
 
 
+def _selection():
+    """(start, einde) van de tijdselectie in de playlist, in ticks; None zonder selectie."""
+    if arrangement is None:
+        return None
+    try:
+        start, end = arrangement.selectionStart(), arrangement.selectionEnd()
+    except Exception:
+        return None
+    if start is None or end is None or start < 0 or end <= start:
+        return None
+    return int(start), int(end)
+
+
 def _play(from_start):
+    global _sel_end
     try:
         if transport.getLoopMode() == 0:      # 0 = pattern, 1 = song
             transport.setLoopMode()
@@ -322,7 +489,17 @@ def _play(from_start):
     if from_start:
         if transport.isPlaying():
             transport.stop()
-        transport.setSongPos(0.0)
+        sel = _selection()
+        _sel_end = -1
+        if sel is not None:
+            try:
+                transport.setSongPos(sel[0], 2)   # 2 = absolute ticks
+                _sel_end = sel[1]
+            except Exception:
+                transport.setSongPos(0.0)
+        else:
+            transport.setSongPos(0.0)
+        _send("SEL", 1 if _sel_end >= 0 else 0)
     if not transport.isPlaying():
         transport.start()
 
@@ -348,7 +525,7 @@ def _find_plugin():
 
 
 def _handle(fields):
-    global _bridge_seen, _token, _rendering, _render_started, _last_pos
+    global _bridge_seen, _token, _rendering, _render_started, _last_pos, _nosc
     _bridge_seen = _ticks
     cmd = fields[0] if fields else ""
 
@@ -377,6 +554,11 @@ def _handle(fields):
             return
         if tr == 3 and transport.isPlaying():
             transport.stop()
+        nosc = len(fields) >= 8 and fields[7] == "1"
+        if nosc != _nosc:
+            _nosc = nosc
+            _restore_sidechains()
+            _applied_solo_reset()
         _apply(solo, dry)
         _set_keep(fields[6] if len(fields) >= 7 else "")
         if tr in (1, 2):
@@ -404,7 +586,13 @@ def _watch_render():
         return
     pos = transport.getSongPos()
     wrapped = pos < _last_pos - 0.2                # song-modus springt terug naar 0
-    if pos >= 0.9995 or wrapped:
+    at_sel_end = False
+    if _sel_end >= 0:
+        try:
+            at_sel_end = transport.getSongPos(2) >= _sel_end
+        except Exception:
+            at_sel_end = False
+    if pos >= 0.9995 or wrapped or at_sel_end:
         transport.stop()
         _rendering = False
         _send("END")
@@ -477,5 +665,6 @@ def OnDeInit():
         _set_keep("")
         if _applied_solo:
             _set_solo(0)
+        _restore_sidechains()
     except Exception:
         pass

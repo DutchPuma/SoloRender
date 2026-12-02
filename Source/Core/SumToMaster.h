@@ -72,6 +72,8 @@ public:
     int channels() const noexcept { return numChannels; }
     double rate() const noexcept { return sampleRate; }
     int64_t length() const noexcept { return numFrames; }
+    int bitsPerSample() const noexcept { return bits; }
+    bool isFloatData() const noexcept { return isFloat; }
     /** Leest frames [start, start+count) naar out[kanaal]; buiten het bestand: nullen. */
     bool read (int64_t start, int count, Channels& out);
 
@@ -101,6 +103,22 @@ private:
     std::vector<float> interleaved;
     void writeHeader();
 };
+
+/** Doelformaat voor convertWav. sampleRate 0 = houden; bits 16, 24 of 32 (32 = float). */
+struct WavFormat
+{
+    double sampleRate = 0.0;
+    int bits = 24;
+};
+
+/**
+    Zet een WAV om naar een andere samplerate en/of bitdiepte en schrijft hem naar `outPath`
+    (mag niet gelijk zijn aan inPath). Samplerate-omzetting met een windowed-sinc filter
+    (Kaiser, 48 nuldoorgangen per kant, anti-aliasing bij omlaag). 16-bit krijgt TPDF-dither.
+    Werkt in stukken, dus ook lange bestanden passen in het geheugen.
+*/
+bool convertWav (const std::string& inPath, const std::string& outPath, const WavFormat& format,
+                 std::string& error, std::atomic<float>* progress = nullptr);
 
 /** Posities per bestand ("03 Kick.wav=1024" per regel) voor in de take-map. */
 std::string formatStartPositions (const std::vector<std::pair<std::string, int64_t>>& positions);

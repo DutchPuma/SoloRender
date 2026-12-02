@@ -2,9 +2,13 @@
 #include "FlAutomation.h"
 
 #if ! JUCE_MAC
+#include <juce_gui_basics/juce_gui_basics.h>
+
 namespace flauto
 {
 bool available() { return false; }
+juce::String projectName() { return {}; }
+void playDoneSound (bool) { juce::LookAndFeel::getDefaultLookAndFeel().playAlertSound(); }
 bool pressMenu (const juce::StringArray&) { return false; }
 int menuItemState (const juce::StringArray&) { return -1; }
 juce::File savePanelFile() { return {}; }

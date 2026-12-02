@@ -62,6 +62,10 @@ SoloRenderAudioProcessor::SoloRenderAudioProcessor()
 
         if (stored.isNotEmpty() && juce::File::isAbsolutePath (stored))
             customStemsFolder = juce::File (stored);
+
+        wavFormatChoice = juce::jlimit (0, wavFormatNames().size() - 1, readSetting ("wavFormat").getIntValue());
+        const auto tail = readSetting ("tail");
+        tailSecondsSetting = tail.isEmpty() ? 2 : juce::jlimit (0, 30, tail.getIntValue());
     }
     bridge.onMessage = [this] (const std::vector<std::string>& fields) { handleBridgeMessage (fields); };
     ensureDefaultSheet();
@@ -90,6 +94,8 @@ SoloRenderAudioProcessor::~SoloRenderAudioProcessor()
     if (sumThread.joinable())
         sumThread.join();
 
+    if (postThread.joinable())
+        postThread.join();
 }
 
 //==============================================================================
@@ -268,6 +274,7 @@ void SoloRenderAudioProcessor::finishTake()
     const double audioSeconds = (double) takeSamples / juce::jmax (1.0, preparedSampleRate);
     lastTakeSpeed.store (takeWasOffline ? 1000.0f : (float) (audioSeconds / wallSeconds), std::memory_order_relaxed);
     lastTakeAudioSeconds.store ((float) audioSeconds, std::memory_order_relaxed);
+    lastTakePeak.store (recorder.takePeak(), std::memory_order_relaxed);
 
     recorder.endTake();
 
@@ -320,9 +327,12 @@ void SoloRenderAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     else if (recorder.isCapturing())
         idleSamples += (juce::int64) numSamples;
 
+    // Bij renderen in de VST: na het stoppen nog 'tail' seconden doorschrijven, zodat galm en
+    // delay uitklinken (FL laat de effecten na stop gewoon doorlopen).
+    const auto idleLimit = (juce::int64) (0.3 * preparedSampleRate)
+                           + (juce::int64) tailSamplesNow.load (std::memory_order_relaxed);
     const bool shouldCapture = wantCapture
-                               || (armedNow && recorder.isCapturing()
-                                   && idleSamples < (juce::int64) (0.3 * preparedSampleRate));
+                               || (armedNow && recorder.isCapturing() && idleSamples < idleLimit);
 
     if (shouldCapture && ! recorder.isCapturing())
     {
@@ -498,6 +508,15 @@ void SoloRenderAudioProcessor::handleCaptureFinished()
     // Goedgekeurde opname: onthoud waar in het nummer hij begon, en welk bestand het is.
     recordStartPosition (shown, takeStartSample.load (std::memory_order_relaxed));
 
+    // Helemaal stil (onder -100 dB)? Bijna altijd een routing-kwestie: melden aan het eind.
+    if (renderRunning && lastTakePeak.load (std::memory_order_relaxed) < 1.0e-5f)
+    {
+        const auto stem = shown.upToLastOccurrenceOf (".", false, false);
+
+        if (! silentStems.contains (stem))
+            silentStems.add (stem);
+    }
+
     if (renderRunning)
         if (const auto* done = sheet.activePass())
         {
@@ -527,13 +546,22 @@ void SoloRenderAudioProcessor::handleCaptureFinished()
             ++stopSeq;
         }
 
+        tailSamplesNow = 0;
         const int count = (int) sheet.passes.size();
-        captureNote = (count == 1 ? juce::String ("Klaar: de stem staat in de map '")
-                                  : "Klaar: alle " + juce::String (count) + " stems staan in de map '")
-                      + juce::String (sheet.takeName) + "'.";
+        const auto note = (count == 1 ? juce::String ("Klaar: de stem staat in de map '")
+                                      : "Klaar: alle " + juce::String (count) + " stems staan in de map '")
+                          + juce::String (sheet.takeName) + "'.";
+        captureNote = note;
 
-        if (wasSession && getSumToMix())
-            startSumToMix();
+        if (! wasSession)
+            return;
+
+        doneNote = note;
+
+        if (getSumToMix())
+            startSumToMix();       // daarna (pollSumToMix) de rest van de nabewerking
+        else
+            startPostProcess();
 
         return;
     }
@@ -643,6 +671,7 @@ void SoloRenderAudioProcessor::timerCallback()
     }
 
     pollSumToMix();
+    pollPostProcess();
     pollTurbo();
 
     if (weTransferPending && ! zipBusy.load())
@@ -668,7 +697,7 @@ void SoloRenderAudioProcessor::publishStatus()
     s.armed = recordParam->load (std::memory_order_relaxed) > 0.5f;
     s.audible = audibleNow.load (std::memory_order_relaxed);
     s.recording = recorder.isCapturing();
-    s.summing = sumBusy.load();
+    s.summing = sumBusy.load() || postBusy.load();
     s.turbo = turboActive();
     s.sumProgress = sumProgress.load();
     s.recordedSeconds = recorder.secondsRecorded();
@@ -894,7 +923,52 @@ std::vector<SoloRenderAudioProcessor::TrackRow> SoloRenderAudioProcessor::getTra
 
     // Nog geen script: toon een voorbeeldlijst zodat je toch kunt kiezen.
     for (int i = 1; i <= 16; ++i)
-        out.push_back ({ i, "Insert " + juce::String (i), true, false });
+        out.push_back ({ i, "Insert " + juce::String (i), true, false, {}, false });
+
+    return out;
+}
+
+SoloRenderAudioProcessor::RoutingText SoloRenderAudioProcessor::getRoutingText (int track) const
+{
+    RoutingText out;
+    const auto it = tracks.find (track);
+
+    if (it == tracks.end() || ! it->second.routesKnown)
+        return out;
+
+    const auto arrow = juce::String::fromUTF8 ("\xe2\x86\x92 ");   // ->
+    const auto back  = juce::String::fromUTF8 ("\xe2\x86\x90 ");   // <-
+
+    auto label = [this] (int index)
+    {
+        if (index == 0)
+            return juce::String ("Master");
+
+        const auto t = tracks.find (index);
+        const auto name = t != tracks.end() ? t->second.name : juce::String();
+        return juce::String (index) + (name.isNotEmpty() && ! name.startsWithIgnoreCase ("insert ") ? " " + name : juce::String());
+    };
+
+    // Waar gaat hij heen
+    juce::StringArray to, scTo;
+    for (const auto& r : it->second.routes)
+        (r.sidechain ? scTo : to).add (label (r.dest));
+
+    // Wat komt er binnen
+    juce::StringArray from, scFrom;
+    for (const auto& [index, row] : tracks)
+        for (const auto& r : row.routes)
+            if (r.dest == track && index != track)
+                (r.sidechain ? scFrom : from).add (label (index));
+
+    out.audio = to.isEmpty() ? juce::String ("niet naar de Master") : arrow + to.joinIntoString (", ");
+    if (! from.isEmpty())
+        out.audio << "    " << back << from.joinIntoString (", ");
+
+    juce::StringArray sc;
+    if (! scTo.isEmpty())   sc.add ("sidechain " + arrow + scTo.joinIntoString (", "));
+    if (! scFrom.isEmpty()) sc.add ("sidechain " + back + scFrom.joinIntoString (", "));
+    out.sidechain = sc.joinIntoString ("    ");
 
     return out;
 }
@@ -996,6 +1070,9 @@ std::vector<solorender::TrackGroup> SoloRenderAudioProcessor::currentGroups() co
     return solorender::findTrackGroups (named);
 }
 
+bool SoloRenderAudioProcessor::getNoSidechain() const { return (bool) apvts.state.getProperty ("noSidechain", false); }
+void SoloRenderAudioProcessor::setNoSidechain (bool on) { apvts.state.setProperty ("noSidechain", on, nullptr); lastToken.clear(); }
+
 bool SoloRenderAudioProcessor::getSumToMix() const { return (bool) apvts.state.getProperty (sumKey, false); }
 void SoloRenderAudioProcessor::setSumToMix (bool on) { apvts.state.setProperty (sumKey, on, nullptr); }
 juce::String SoloRenderAudioProcessor::getEmail() const { return apvts.state.getProperty (emailKey).toString(); }
@@ -1023,9 +1100,9 @@ bool SoloRenderAudioProcessor::startRender (juce::String& errorOut)
 
     // Optellen en inpakken lezen/schrijven in dezelfde map: een nieuwe render zou daar
     // halverwege bestanden overschrijven.
-    if (sumBusy.load())
+    if (sumBusy.load() || postBusy.load())
     {
-        errorOut = "Wacht even: het optellen van de vorige render loopt nog.";
+        errorOut = "Wacht even: de nabewerking van de vorige render loopt nog.";
         return false;
     }
 
@@ -1081,7 +1158,13 @@ bool SoloRenderAudioProcessor::startRender (juce::String& errorOut)
 
     listenTrack = 0;
     renderedFiles.clear();
-    moveOldStemsAside (getStemsFolder().getChildFile ("Mix stems"));
+    silentStems.clear();
+    doneNote.clear();
+    const auto takeName = renderTakeName();
+    moveOldStemsAside (getStemsFolder().getChildFile (takeName));
+
+    // Staart alleen bij renderen in de VST; bij Turbo regelt FL's eigen export de staart.
+    tailSamplesNow = inVst ? (int) (tailSecondsSetting * juce::jmax (1.0, preparedSampleRate)) : 0;
 
     // Gelijke namen samen (Lead 1 + Lead 2 = "Lead"): het script zet dan alle leden tegelijk aan.
     std::vector<solorender::TrackGroup> groups;
@@ -1089,7 +1172,7 @@ bool SoloRenderAudioProcessor::startRender (juce::String& errorOut)
     if (getGroupSimilar() && bridge.scriptAlive())
         groups = currentGroups();
 
-    if (! startMixStems (juce::String (solorender::compactTrackList (list)), getWithMix() || sum, errorOut, "Mix stems",
+    if (! startMixStems (juce::String (solorender::compactTrackList (list)), getWithMix() || sum, errorOut, takeName,
                          juce::String (solorender::compactTrackList (dry)), groups))
         return false;
 
@@ -1122,6 +1205,7 @@ void SoloRenderAudioProcessor::stopRender()
 
     const bool turboWasBusy = turboActive() && turboStep == TurboStep::waitSave;
 
+    tailSamplesNow = 0;
     renderRunning = false;
     listenTrack = 0;
     needStop = true;
@@ -1218,8 +1302,12 @@ void SoloRenderAudioProcessor::driveBridge()
 
     if (token != lastToken || now - lastSetSent > 1000)
     {
+        // 8e veld: sidechain uit (alleen tijdens renderen, niet bij luisteren of stilstand)
+        const bool noSc = getNoSidechain() && renderRunning;
         bridge.send ({ "SET", std::to_string (solo), std::to_string (dry), std::to_string (transport),
-                       std::to_string (render), (token + (keep.empty() ? "" : "-K")).toStdString(), keep });
+                       std::to_string (render),
+                       (token + (keep.empty() ? "" : "-K") + (noSc ? "-S" : "")).toStdString(),
+                       keep, noSc ? "1" : "0" });
         lastToken = token;
         lastSetSent = now;
 
@@ -1253,6 +1341,34 @@ void SoloRenderAudioProcessor::handleBridgeMessage (const std::vector<std::strin
             row.hasFx = fields[4] == "1";
         }
     }
+    else if (cmd == "R" && fields.size() >= 3)
+    {
+        // R | insert | "0a,9s" (a = audio, s = sidechain) | kan sidechain herkennen (1/0)
+        const int index = juce::String (fields[1]).getIntValue();
+
+        if (index > 0)
+        {
+            auto& row = tracks[index];
+            row.index = index;
+            row.routes.clear();
+            row.routesKnown = true;
+
+            for (const auto& part : juce::StringArray::fromTokens (juce::String::fromUTF8 (fields[2].c_str()), ",", ""))
+            {
+                const auto t = part.trim();
+                if (t.isEmpty())
+                    continue;
+
+                Route route;
+                route.dest = t.getIntValue();
+                route.sidechain = t.endsWithChar ('s');
+                row.routes.push_back (route);
+            }
+        }
+
+        if (fields.size() >= 4)
+            sidechainDetect = fields[3] == "1";
+    }
     else if (cmd == "STOPPED")
     {
         if (renderRunning)
@@ -1263,6 +1379,12 @@ void SoloRenderAudioProcessor::handleBridgeMessage (const std::vector<std::strin
         }
 
         listenTrack = 0;
+    }
+    else if (cmd == "SEL")
+    {
+        // Het script speelt alleen de tijdselectie uit de playlist (in plaats van het hele nummer).
+        if (fields.size() >= 2 && fields[1] == "1" && renderRunning && ! captureNote.contains ("tijdselectie"))
+            captureNote << "  (Alleen de tijdselectie uit de playlist.)";
     }
     else if (cmd == "END")
     {
@@ -1297,6 +1419,27 @@ bool SoloRenderAudioProcessor::applyBatch (const juce::String& name)
 
         setIntSet (selectedKey, std::set<int> (b.tracks.begin(), b.tracks.end()));
         setIntSet (dryKey, std::set<int> (b.dry.begin(), b.dry.end()));
+
+        // Namen uit de batch: alleen op inserts die nog een standaardnaam hebben (Insert 3),
+        // zodat we nooit een naam overschrijven die je in dit project zelf koos.
+        int renamed = 0;
+
+        if (bridge.scriptAlive())
+            for (const auto& [t, nm] : b.names)
+            {
+                const auto it = tracks.find (t);
+                const auto current = it != tracks.end() ? it->second.name : juce::String();
+                const auto wanted = juce::String::fromUTF8 (nm.c_str());
+
+                if (solorender::isDefaultTrackName (current.toStdString()) && current != wanted)
+                {
+                    renameTrack (t, wanted);
+                    ++renamed;
+                }
+            }
+
+        captureNote = "Batch '" + name + "' gekozen"
+                      + (renamed > 0 ? ", " + juce::String (renamed) + (renamed == 1 ? " insert" : " inserts") + " hernoemd." : juce::String ("."));
         return true;
     }
 
@@ -1326,6 +1469,15 @@ void SoloRenderAudioProcessor::saveBatch (const juce::String& name)
         if (getIntSet (selectedKey).count (t) > 0)
             batch.dry.push_back (t);
 
+    // De echte namen van deze inserts meebewaren (vaste namen per artiest).
+    for (int t : batch.tracks)
+    {
+        const auto it = tracks.find (t);
+
+        if (it != tracks.end() && ! solorender::isDefaultTrackName (it->second.name.toStdString()))
+            batch.names[t] = it->second.name.toStdString();
+    }
+
     if (batch.tracks.empty())
         return;
 
@@ -1342,6 +1494,17 @@ void SoloRenderAudioProcessor::deleteBatch (const juce::String& name)
                                    [&] (const solorender::Batch& b) { return juce::String::fromUTF8 (b.name.c_str()) == name; }),
                    batches.end());
     file.replaceWithText (juce::String::fromUTF8 (solorender::formatBatches (batches).c_str()));
+}
+
+juce::String SoloRenderAudioProcessor::renderTakeName() const
+{
+    // "<projectnaam> stems", zodat renders van verschillende nummers elkaar niet overschrijven.
+    const auto project = juce::File::createLegalFileName (flauto::projectName()).trim();
+
+    if (project.isEmpty() || project.equalsIgnoreCase ("untitled"))
+        return "Mix stems";
+
+    return project + " stems";
 }
 
 juce::File SoloRenderAudioProcessor::getCurrentTakeFolder() const
@@ -1478,7 +1641,7 @@ bool SoloRenderAudioProcessor::mailStems (juce::String& messageOut)
 
     const auto take = getCurrentTakeFolder().getFileName();
     const auto count = getCurrentTakeFolder().findChildFiles (juce::File::findFiles, false, "*.wav").size();
-    const auto subject = "Stems - " + take;
+    const auto subject = "Stems - " + (take.endsWith (" stems") ? take.dropLastCharacters (6) : take);
     const auto body = "Hoi,\n\nHierbij de stems van " + take + " (" + juce::String (count) + " bestanden).\n\nGemaakt met SoloRender.\n";
 
    #if JUCE_MAC
@@ -1857,7 +2020,7 @@ void SoloRenderAudioProcessor::startSumToMix()
                 message << " (Het verschil was " << juce::String (db, 1) << " dB; originelen staan in '_origineel'.)";
 
             if (db > -6.0)
-                message << " Let op: de stems weken sterk af van de mix. Speelt er iets willekeurigs mee (random, vrije LFO)?";
+                message << " Let op: de stems weken sterk af van de mix. Meestal komt dat door routing: een gekozen insert stuurt door naar een andere gekozen insert (dan zit hetzelfde geluid in twee stems), of een compressor/limiter op de Master. Kan ook: iets willekeurigs (random, vrije LFO).";
         }
         else
         {
@@ -1893,9 +2056,184 @@ void SoloRenderAudioProcessor::pollSumToMix()
 
     if (sumFinished.exchange (false))
     {
-        const juce::ScopedLock lock (sumLock);
-        captureNote = sumResult;
+        {
+            const juce::ScopedLock lock (sumLock);
+            captureNote = sumResult;
+            doneNote = sumResult;
+        }
+
+        startPostProcess();
     }
+}
+
+//==============================================================================
+// Nabewerking: WAV-formaat omzetten (als gekozen), stille stems melden, geluidje.
+juce::StringArray SoloRenderAudioProcessor::wavFormatNames()
+{
+    return { "WAV 24-bit (zoals FL)",
+             "WAV 32-bit float (zoals FL)",
+             "WAV 24-bit 44,1 kHz",
+             "WAV 24-bit 48 kHz",
+             "WAV 16-bit 44,1 kHz (cd)",
+             "WAV 24-bit 96 kHz" };
+}
+
+static bool wavFormatFor (int index, solorender::WavFormat& out)
+{
+    switch (index)
+    {
+        case 1: out = { 0.0, 32 };      return true;
+        case 2: out = { 44100.0, 24 };  return true;
+        case 3: out = { 48000.0, 24 };  return true;
+        case 4: out = { 44100.0, 16 };  return true;
+        case 5: out = { 96000.0, 24 };  return true;
+        default: return false;          // zoals FL: niets omzetten
+    }
+}
+
+void SoloRenderAudioProcessor::setWavFormat (int index)
+{
+    wavFormatChoice = juce::jlimit (0, wavFormatNames().size() - 1, index);
+    writeSetting ("wavFormat", juce::String (wavFormatChoice));
+}
+
+void SoloRenderAudioProcessor::setTailSeconds (int seconds)
+{
+    tailSecondsSetting = juce::jlimit (0, 30, seconds);
+    writeSetting ("tail", juce::String (tailSecondsSetting));
+}
+
+void SoloRenderAudioProcessor::startPostProcess()
+{
+    solorender::WavFormat format;
+
+    if (postBusy.load() || ! wavFormatFor (wavFormatChoice, format) || renderedFiles.empty())
+    {
+        renderFinished (doneNote);
+        return;
+    }
+
+    if (postThread.joinable())
+        postThread.join();
+
+    const auto folder = getCurrentTakeFolder();
+    juce::StringArray files;
+
+    for (const auto& f : renderedFiles)
+        if (folder.getChildFile (f.file).existsAsFile())
+            files.add (folder.getChildFile (f.file).getFullPathName());
+
+    postBusy = true;
+    postFinished = false;
+    postProgress = 0.0f;
+    captureNote = "Omzetten naar " + wavFormatNames()[wavFormatChoice] + "...";
+
+    postThread = std::thread ([this, files, format]
+    {
+        juce::String message;
+        int done = 0;
+
+        for (int i = 0; i < files.size(); ++i)
+        {
+            const juce::File src (files[i]);
+
+            // Staat het al goed (zelfde rate en bitdiepte)? Dan niets doen.
+            {
+                solorender::WavFileReader probe;
+                std::string err;
+
+                if (probe.open (src.getFullPathName().toStdString(), err))
+                {
+                    const bool sameRate = format.sampleRate <= 0.0 || std::abs (probe.rate() - format.sampleRate) < 0.5;
+                    const bool sameBits = format.bits == 32 ? probe.isFloatData()
+                                                            : (! probe.isFloatData() && probe.bitsPerSample() == format.bits);
+
+                    if (sameRate && sameBits)
+                    {
+                        postProgress = (float) (i + 1) / (float) files.size();
+                        continue;
+                    }
+                }
+            }
+
+            const auto tmp = src.getSiblingFile (src.getFileNameWithoutExtension() + ".omzetten.wav");
+            std::string error;
+            std::atomic<float> fileProgress { 0.0f };
+
+            // Voortgang: per bestand doorgeven aan het totaal.
+            std::atomic<bool> stop { false };
+            std::thread ticker ([&]
+            {
+                while (! stop.load())
+                {
+                    postProgress = ((float) i + fileProgress.load()) / (float) files.size();
+                    std::this_thread::sleep_for (std::chrono::milliseconds (100));
+                }
+            });
+
+            const bool ok = solorender::convertWav (src.getFullPathName().toStdString(), tmp.getFullPathName().toStdString(),
+                                                    format, error, &fileProgress);
+            stop = true;
+            ticker.join();
+
+            if (! ok || ! tmp.existsAsFile() || ! tmp.moveFileTo (src))
+            {
+                tmp.deleteFile();
+                message = "Omzetten van " + src.getFileName() + " mislukt: " + juce::String::fromUTF8 (error.c_str())
+                          + " De andere stems staan er wel.";
+                break;
+            }
+
+            ++done;
+        }
+
+        if (message.isEmpty())
+            message = done > 0 ? "Omgezet naar " + wavFormatNames()[wavFormatChoice] + " (" + juce::String (done) + " bestanden)."
+                               : juce::String();
+
+        {
+            const juce::ScopedLock lock (sumLock);
+            postResult = message;
+        }
+
+        postFinished = true;
+        postBusy = false;
+    });
+}
+
+void SoloRenderAudioProcessor::pollPostProcess()
+{
+    if (postBusy.load())
+    {
+        captureNote = "Omzetten naar " + wavFormatNames()[wavFormatChoice] + "... "
+                      + juce::String (juce::roundToInt (postProgress.load() * 100.0f)) + "%";
+        return;
+    }
+
+    if (postFinished.exchange (false))
+    {
+        juce::String extra;
+        {
+            const juce::ScopedLock lock (sumLock);
+            extra = postResult;
+        }
+
+        renderFinished (doneNote + (extra.isNotEmpty() ? " " + extra : juce::String()));
+    }
+}
+
+void SoloRenderAudioProcessor::renderFinished (const juce::String& note)
+{
+    auto text = note;
+
+    if (! silentStems.isEmpty())
+        text << "  LET OP: " << silentStems.joinIntoString (", ")
+             << (silentStems.size() == 1 ? " was helemaal stil" : " waren helemaal stil")
+             << ". Komt er in FL geluid uit die insert? Kijk of je sporen er echt naartoe gerouteerd zijn.";
+
+    captureNote = text;
+    doneNote.clear();
+    flauto::playDoneSound (! silentStems.isEmpty());
 }
 
 //==============================================================================

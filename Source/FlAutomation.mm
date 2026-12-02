@@ -79,6 +79,39 @@ static NSMenuItem* findMenuPath (const juce::StringArray& path)
     return item;
 }
 
+juce::String projectName()
+{
+    @try
+    {
+        // FL's hoofdvenster heet "<project>.flp - FL Studio 2025"
+        for (NSWindow* w in [NSApp windows])
+        {
+            const auto title = fromNS ([w title]);
+            const int at = title.indexOfIgnoreCase (".flp");
+
+            if (at > 0)
+                return title.substring (0, at).trim();
+        }
+    }
+    @catch (NSException*) {}
+
+    return {};
+}
+
+void playDoneSound (bool warning)
+{
+    @try
+    {
+        NSSound* s = [NSSound soundNamed: warning ? @"Basso" : @"Glass"];
+
+        if (s != nil)
+            [s play];
+        else
+            NSBeep();
+    }
+    @catch (NSException*) {}
+}
+
 int menuItemState (const juce::StringArray& path)
 {
   @try

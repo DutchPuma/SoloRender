@@ -23,6 +23,12 @@ bool available();
     Hoofdletters en "..." aan het eind tellen niet mee. */
 bool pressMenu (const juce::StringArray& path);
 
+/** Naam van het open FL-project zonder .flp (uit de venstertitel), leeg als onbekend. */
+juce::String projectName();
+
+/** Kort geluidje als een render klaar is (een ander geluid als er iets aandacht vraagt). */
+void playDoneSound (bool warning);
+
 /** Staat van een menu-item: -1 = niet gevonden, 0 = grijs (bijv. FL is nog bezig), 1 = te kiezen. */
 int menuItemState (const juce::StringArray& path);
 

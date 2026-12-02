@@ -746,6 +746,16 @@ std::string groupKey (const std::string& name)
     return key;
 }
 
+bool isDefaultTrackName (const std::string& name)
+{
+    const auto t = trim (name);
+
+    if (t.empty() || std::all_of (t.begin(), t.end(), [] (char c) { return std::isdigit ((unsigned char) c) != 0 || c == ' '; }))
+        return true;
+
+    return groupKey (t).empty();
+}
+
 std::vector<TrackGroup> findTrackGroups (const std::vector<std::pair<int, std::string>>& tracks)
 {
     std::vector<TrackGroup> groups;
@@ -844,12 +854,39 @@ std::vector<Batch> parseBatches (const std::string& text, int maxTrack)
             continue;
 
         const auto b = line.find ('|', a + 1);
+        const auto c = b == std::string::npos ? std::string::npos : line.find ('|', b + 1);
         Batch batch;
         batch.name = trim (line.substr (0, a));
         batch.tracks = listOf (line.substr (a + 1, b == std::string::npos ? std::string::npos : b - a - 1));
 
         if (b != std::string::npos)
-            batch.dry = listOf (line.substr (b + 1));
+            batch.dry = listOf (line.substr (b + 1, c == std::string::npos ? std::string::npos : c - b - 1));
+
+        // 4e kolom: "3=Lead; 5=Kick"
+        if (c != std::string::npos)
+        {
+            std::istringstream items (line.substr (c + 1));
+            std::string item;
+
+            while (std::getline (items, item, ';'))
+            {
+                const auto eq = item.find ('=');
+
+                if (eq == std::string::npos)
+                    continue;
+
+                const auto num = trim (item.substr (0, eq));
+                const auto nm = trim (item.substr (eq + 1));
+
+                if (num.empty() || nm.empty() || ! std::all_of (num.begin(), num.end(), [] (char ch) { return std::isdigit ((unsigned char) ch) != 0; }))
+                    continue;
+
+                const int t = std::atoi (num.c_str());
+
+                if (t >= 1 && t <= maxTrack)
+                    batch.names[t] = nm;
+            }
+        }
 
         if (! batch.name.empty() && ! batch.tracks.empty())
             out.push_back (std::move (batch));
@@ -860,16 +897,40 @@ std::vector<Batch> parseBatches (const std::string& text, int maxTrack)
 
 std::string formatBatches (const std::vector<Batch>& batches)
 {
-    std::string out = "# SoloRender batches: naam | stems | zonder fx (dry)\n";
+    std::string out = "# SoloRender batches: naam | stems | zonder fx (dry) | namen (3=Lead; 5=Kick)\n";
+
+    auto clean = [] (const std::string& s, bool forName)
+    {
+        std::string r;
+
+        for (char c : s)
+            r += (c == '|' || c == '\n' || c == '\r' || (forName && (c == ';' || c == '='))) ? ' ' : c;
+
+        return trim (r);
+    };
 
     for (const auto& b : batches)
     {
-        std::string name;
+        out += clean (b.name, false) + " | " + compactTrackList (b.tracks) + " | " + compactTrackList (b.dry);
 
-        for (char c : b.name)
-            name += (c == '|' || c == '\n' || c == '\r') ? ' ' : c;
+        if (! b.names.empty())
+        {
+            out += " | ";
+            bool first = true;
 
-        out += trim (name) + " | " + compactTrackList (b.tracks) + " | " + compactTrackList (b.dry) + "\n";
+            for (const auto& [t, nm] : b.names)
+            {
+                const auto n = clean (nm, true);
+
+                if (n.empty())
+                    continue;
+
+                out += (first ? "" : "; ") + std::to_string (t) + "=" + n;
+                first = false;
+            }
+        }
+
+        out += "\n";
     }
 
     return out;

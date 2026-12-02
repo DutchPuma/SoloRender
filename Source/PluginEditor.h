@@ -17,6 +17,7 @@ public:
     void drawComboBox (juce::Graphics&, int width, int height, bool isButtonDown, int buttonX, int buttonY,
                        int buttonW, int buttonH, juce::ComboBox&) override;
     juce::Font getComboBoxFont (juce::ComboBox&) override;
+    juce::PopupMenu::Options getOptionsForComboBoxPopupMenu (juce::ComboBox&, juce::Label&) override;
     void fillTextEditorBackground (juce::Graphics&, int width, int height, juce::TextEditor&) override;
     void drawTextEditorOutline (juce::Graphics&, int width, int height, juce::TextEditor&) override;
     void drawScrollbar (juce::Graphics&, juce::ScrollBar&, int x, int y, int width, int height, bool isScrollbarVertical,
@@ -71,6 +72,8 @@ private:
     bool isActivePass = false, isDone = false, rowSelected = false, scriptOk = false;
     juce::String lastName;
     juce::String groupName;   // "Lead" als deze insert met andere samen één stem wordt
+    juce::String routeAudio, routeSidechain;   // routing onder de naam
+    bool sidechainOff = false;                  // "Sidechain uit" staat aan
 };
 
 class SoloRenderAudioProcessorEditor : public juce::AudioProcessorEditor,
@@ -125,6 +128,7 @@ private:
     juce::ToggleButton mixToggle { "+ hele mix" };
     juce::ToggleButton sumToggle { "Optellen tot mix" };
     juce::ToggleButton groupToggle { "Groepeer gelijke namen" };
+    juce::ToggleButton sidechainToggle { "Sidechain uit" };
     juce::TextButton startButton { "Start render" };
 
     // Delen
@@ -142,6 +146,7 @@ private:
     // Onderbalk
     juce::Label modeLabel;
     juce::ComboBox modeBox;
+    juce::ComboBox formatBox, tailBox;
     juce::ToggleButton recordButton { "Opnemen" };
     juce::TextButton advancedButton { "Geavanceerd" };
 

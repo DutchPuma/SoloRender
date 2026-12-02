@@ -134,7 +134,11 @@ struct Batch
     std::string name;
     std::vector<int> tracks;
     std::vector<int> dry;
+    std::map<int, std::string> names;   ///< stemnamen per insert (bijv. vaste namen per artiest)
 };
+
+/** True voor een naam die FL zelf gaf of geen echte naam is ("Insert 3", "Track 5", "", "12"). */
+bool isDefaultTrackName (const std::string& name);
 
 std::vector<Batch> parseBatches (const std::string& text, int maxTrack = 500);
 std::string formatBatches (const std::vector<Batch>& batches);

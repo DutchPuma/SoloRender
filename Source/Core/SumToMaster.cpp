@@ -587,4 +587,315 @@ bool sumStemsToMix (const SumJob& job, SumReport& report, std::string& error,
 
     return true;
 }
+
+
+//==============================================================================
+// Formaat omzetten: samplerate (windowed sinc) en bitdiepte (16/24 PCM, 32 float).
+namespace
+{
+constexpr double kPi = 3.14159265358979323846;
+
+double besselI0 (double x)
+{
+    double sum = 1.0, term = 1.0;
+    const double y = x * x / 4.0;
+
+    for (int k = 1; k < 64; ++k)
+    {
+        term *= y / ((double) k * (double) k);
+        sum += term;
+
+        if (term < sum * 1e-17)
+            break;
+    }
+
+    return sum;
+}
+
+/** Tabel van de filterkern h(x), x in nuldoorgangen van de afsnijfrequentie, 0..zeros. */
+class SincKernel
+{
+public:
+    SincKernel (int zeroCrossings, double beta) : zeros (zeroCrossings)
+    {
+        table.resize ((size_t) (zeros * perZero + 2));
+        const double i0b = besselI0 (beta);
+
+        for (size_t i = 0; i < table.size(); ++i)
+        {
+            const double x = (double) i / perZero;            // in nuldoorgangen
+            const double r = x / (double) zeros;
+
+            if (r >= 1.0) { table[i] = 0.0; continue; }
+
+            const double sinc = x == 0.0 ? 1.0 : std::sin (kPi * x) / (kPi * x);
+            const double w = besselI0 (beta * std::sqrt (1.0 - r * r)) / i0b;
+            table[i] = sinc * w;
+        }
+    }
+
+    double operator() (double x) const noexcept        // x in nuldoorgangen, mag negatief
+    {
+        x = std::abs (x) * perZero;
+        const auto i = (size_t) x;
+
+        if (i + 1 >= table.size())
+            return 0.0;
+
+        const double f = x - (double) i;
+        return table[i] + (table[i + 1] - table[i]) * f;
+    }
+
+    int zeros;
+
+private:
+    static constexpr int perZero = 2048;
+    std::vector<double> table;
+};
+
+class PcmWavWriter
+{
+public:
+    ~PcmWavWriter() { if (file != nullptr) std::fclose (file); }
+
+    bool open (const std::string& path, int chans, double rate, int bitsIn, std::string& error)
+    {
+        numChannels = chans; sampleRate = rate; bits = bitsIn;
+        file = openFile (path, "wb");
+
+        if (file == nullptr)
+        {
+            error = "Kan " + path + " niet schrijven.";
+            return false;
+        }
+
+        writeHeader();
+        return true;
+    }
+
+    /** in = [kanaal][frame], waarden -1..1 */
+    bool write (const Channels& in, size_t count)
+    {
+        const int bytes = bits / 8;
+        buffer.resize (count * (size_t) numChannels * (size_t) bytes);
+        auto* p = buffer.data();
+
+        for (size_t i = 0; i < count; ++i)
+            for (int ch = 0; ch < numChannels; ++ch)
+            {
+                double v = in[(size_t) ch][i];
+
+                if (bits == 32)
+                {
+                    const float f = (float) v;
+                    std::memcpy (p, &f, 4);
+                    p += 4;
+                    continue;
+                }
+
+                const double scale = bits == 16 ? 32767.0 : 8388607.0;
+                v *= scale;
+
+                if (bits == 16)
+                    v += uniform() - uniform();   // TPDF-dither, 1 LSB
+
+                const double lim = scale;
+                const auto s = (int32_t) std::lround (std::clamp (v, -lim - 1.0, lim));
+
+                p[0] = (unsigned char) (s & 0xff);
+                p[1] = (unsigned char) ((s >> 8) & 0xff);
+
+                if (bits == 24)
+                    p[2] = (unsigned char) ((s >> 16) & 0xff);
+
+                p += bytes;
+            }
+
+        frames += count;
+        return std::fwrite (buffer.data(), 1, buffer.size(), file) == buffer.size();
+    }
+
+    bool close()
+    {
+        if (file == nullptr)
+            return false;
+
+        writeHeader();
+        const bool ok = std::fclose (file) == 0;
+        file = nullptr;
+        return ok;
+    }
+
+private:
+    std::FILE* file = nullptr;
+    int numChannels = 2, bits = 24;
+    double sampleRate = 48000.0;
+    uint64_t frames = 0;
+    std::vector<unsigned char> buffer;
+    uint32_t seed = 0x12345678u;
+
+    double uniform() noexcept
+    {
+        seed = seed * 1664525u + 1013904223u;
+        return (double) (seed >> 8) / 16777216.0;   // 0..1
+    }
+
+    void writeHeader()
+    {
+        const bool isFloat = bits == 32;
+        const uint32_t blockAlign = (uint32_t) numChannels * (uint32_t) (bits / 8);
+        const uint64_t dataBytes = frames * blockAlign;
+        const uint32_t data32 = (uint32_t) std::min<uint64_t> (dataBytes, 0xFFFFFFFFull - 64);
+        unsigned char h[58] = {};
+        const int fmtSize = isFloat ? 18 : 16;
+        const int headerSize = isFloat ? 58 : 44;
+
+        std::memcpy (h, "RIFF", 4);
+        put32 (h + 4, (uint32_t) (headerSize - 8) + data32);
+        std::memcpy (h + 8, "WAVE", 4);
+        std::memcpy (h + 12, "fmt ", 4);
+        put32 (h + 16, (uint32_t) fmtSize);
+        put16 (h + 20, isFloat ? 3 : 1);
+        put16 (h + 22, (uint16_t) numChannels);
+        put32 (h + 24, (uint32_t) sampleRate);
+        put32 (h + 28, (uint32_t) sampleRate * blockAlign);
+        put16 (h + 32, (uint16_t) blockAlign);
+        put16 (h + 34, (uint16_t) bits);
+
+        if (isFloat)
+        {
+            put16 (h + 36, 0);
+            std::memcpy (h + 38, "fact", 4);
+            put32 (h + 42, 4);
+            put32 (h + 46, (uint32_t) std::min<uint64_t> (frames, 0xFFFFFFFFull));
+            std::memcpy (h + 50, "data", 4);
+            put32 (h + 54, data32);
+        }
+        else
+        {
+            std::memcpy (h + 36, "data", 4);
+            put32 (h + 40, data32);
+        }
+
+        seekTo (file, 0);
+        std::fwrite (h, 1, (size_t) headerSize, file);
+        std::fseek (file, 0, SEEK_END);
+    }
+};
+} // namespace
+
+bool convertWav (const std::string& inPath, const std::string& outPath, const WavFormat& format,
+                 std::string& error, std::atomic<float>* progress)
+{
+    if (inPath == outPath)
+    {
+        error = "In- en uitvoerbestand zijn gelijk.";
+        return false;
+    }
+
+    if (format.bits != 16 && format.bits != 24 && format.bits != 32)
+    {
+        error = "Onbekende bitdiepte.";
+        return false;
+    }
+
+    WavFileReader reader;
+
+    if (! reader.open (inPath, error))
+        return false;
+
+    const int chans = reader.channels();
+    const double inRate = reader.rate();
+    const double outRate = format.sampleRate > 0.0 ? format.sampleRate : inRate;
+    const int64_t inLength = reader.length();
+    const auto outLength = (int64_t) std::llround ((double) inLength * outRate / inRate);
+
+    PcmWavWriter writer;
+
+    if (! writer.open (outPath, chans, outRate, format.bits, error))
+        return false;
+
+    const bool resample = std::abs (outRate - inRate) > 0.5;
+    const double step = inRate / outRate;                      // invoersamples per uitvoersample
+    const double cutoff = std::min (1.0, outRate / inRate) * 0.95;   // t.o.v. invoer-Nyquist
+    SincKernel kernel (48, 10.0);
+    const double halfWidth = (double) kernel.zeros / cutoff;    // in invoersamples
+
+    const int chunk = 16384;
+    Channels in, out (chans, std::vector<float> ((size_t) chunk));
+
+    for (int64_t o = 0; o < outLength; o += chunk)
+    {
+        const int n = (int) std::min<int64_t> (chunk, outLength - o);
+
+        if (! resample)
+        {
+            if (! reader.read (o, n, in))
+            {
+                error = "Lezen mislukt: " + inPath;
+                return false;
+            }
+
+            for (int ch = 0; ch < chans; ++ch)
+                std::copy (in[(size_t) ch].begin(), in[(size_t) ch].begin() + n, out[(size_t) ch].begin());
+        }
+        else
+        {
+            const double t0 = (double) o * step;
+            const auto first = (int64_t) std::floor (t0 - halfWidth) - 1;
+            const auto last = (int64_t) std::ceil ((double) (o + n - 1) * step + halfWidth) + 1;
+            const int span = (int) (last - first + 1);
+
+            if (! reader.read (first, span, in))
+            {
+                error = "Lezen mislukt: " + inPath;
+                return false;
+            }
+
+            std::vector<double> weights;
+
+            for (int i = 0; i < n; ++i)
+            {
+                const double t = (double) (o + i) * step;
+                const auto kLo = (int64_t) std::ceil (t - halfWidth);
+                const auto kHi = (int64_t) std::floor (t + halfWidth);
+                const auto taps = (size_t) (kHi - kLo + 1);
+
+                // Gewichten één keer per uitvoersample, voor alle kanalen
+                weights.resize (taps);
+                for (size_t j = 0; j < taps; ++j)
+                    weights[j] = kernel ((t - (double) (kLo + (int64_t) j)) * cutoff) * cutoff;
+
+                for (int ch = 0; ch < chans; ++ch)
+                {
+                    const float* x = in[(size_t) ch].data() + (kLo - first);
+                    double acc = 0.0;
+
+                    for (size_t j = 0; j < taps; ++j)
+                        acc += (double) x[j] * weights[j];
+
+                    out[(size_t) ch][(size_t) i] = (float) acc;
+                }
+            }
+        }
+
+        if (! writer.write (out, (size_t) n))
+        {
+            error = "Schrijven mislukt: " + outPath;
+            return false;
+        }
+
+        if (progress != nullptr)
+            progress->store ((float) (o + n) / (float) std::max<int64_t> (1, outLength));
+    }
+
+    if (! writer.close())
+    {
+        error = "Afronden mislukt: " + outPath;
+        return false;
+    }
+
+    return true;
+}
+
 } // namespace solorender
