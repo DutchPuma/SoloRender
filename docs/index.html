@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SoloRender — mix-stems uit FL Studio</title>
+<meta name="description" content="SoloRender neemt elk spoor op zoals het in je mix klinkt: door je bussen, sends en master-effecten heen. VST3 en AU voor macOS, gratis.">
+<meta property="og:title" content="SoloRender — mix-stems uit FL Studio">
+<meta property="og:description" content="Elk spoor zoals het in je mix klinkt. VST3 en AU voor macOS.">
+<meta property="og:type" content="website">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230a0c0f'/%3E%3Ctext x='32' y='43' font-family='-apple-system,Helvetica,sans-serif' font-size='26' font-weight='700' fill='%23ffc861' text-anchor='middle'%3ESR%3C/text%3E%3C/svg%3E">
+<style>
+  :root{
+    --bg:#0a0c0f; --panel:#11151a; --panel-2:#0d1116; --line:#1e2530;
+    --text:#e9eef5; --muted:#94a2b4; --accent:#ffc861; --accent-ink:#1b1204;
+    --radius:14px; --max:1080px;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{
+    margin:0; background:var(--bg); color:var(--text);
+    font:16px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Helvetica,Arial,sans-serif;
+    -webkit-font-smoothing:antialiased; text-rendering:optimizeLegibility;
+  }
+  a{color:inherit}
+  code,kbd{font-family:ui-monospace,SFMono-Regular,"SF Mono",Menlo,monospace;font-size:.9em}
+  .wrap{max-width:var(--max);margin:0 auto;padding:0 24px}
+
+  /* nav */
+  header{position:sticky;top:0;z-index:50;background:rgba(10,12,15,.82);backdrop-filter:blur(12px);border-bottom:1px solid var(--line)}
+  .nav{display:flex;align-items:center;gap:28px;height:62px}
+  .brand{display:flex;align-items:center;gap:10px;font-weight:700;letter-spacing:-.01em;text-decoration:none}
+  .mark{display:grid;place-items:center;width:28px;height:28px;border-radius:8px;background:var(--accent);color:var(--accent-ink);font-size:12.5px;font-weight:800}
+  .nav nav{display:flex;gap:22px;margin-left:auto;font-size:14.5px}
+  .nav nav a{color:var(--muted);text-decoration:none;padding:6px 0}
+  .nav nav a:hover{color:var(--text)}
+  .nav .pill{font-size:12.5px;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:4px 10px;white-space:nowrap}
+
+  /* hero */
+  .hero{padding:72px 0 8px;display:grid;gap:22px}
+  .eyebrow{display:inline-flex;align-items:center;gap:8px;font-size:13px;color:var(--accent);letter-spacing:.04em;text-transform:uppercase;font-weight:600}
+  .eyebrow::before{content:"";width:22px;height:1px;background:var(--accent);opacity:.7}
+  h1{font-size:clamp(2.1rem,5.4vw,3.6rem);line-height:1.06;letter-spacing:-.028em;margin:0;font-weight:750;max-width:19ch}
+  .lede{font-size:clamp(1.02rem,1.5vw,1.2rem);color:var(--muted);max-width:62ch;margin:0}
+  .cta{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-top:6px}
+  .btn{display:inline-flex;align-items:center;gap:9px;padding:12px 20px;border-radius:10px;font-weight:650;font-size:15px;text-decoration:none;border:1px solid transparent;transition:transform .12s ease,background .12s ease}
+  .btn:hover{transform:translateY(-1px)}
+  .btn.primary{background:var(--accent);color:var(--accent-ink)}
+  .btn.ghost{background:transparent;color:var(--text);border-color:var(--line)}
+  .btn.ghost:hover{border-color:#2c3644;background:#0f1419}
+  .meta{font-size:13.5px;color:var(--muted)}
+  .meta b{color:#c9d4e2;font-weight:600}
+
+  /* stem strip */
+  .stems{display:flex;gap:8px;flex-wrap:wrap;margin:30px 0 0}
+  .stem{display:flex;align-items:center;gap:8px;font-size:12.5px;color:#b9c6d6;background:var(--panel-2);border:1px solid var(--line);border-radius:999px;padding:5px 11px 5px 6px}
+  .stem i{font-style:normal;display:grid;place-items:center;width:19px;height:19px;border-radius:50%;background:#1b222c;color:var(--muted);font-size:10.5px;font-weight:700}
+  .stem.mix{border-color:#3a3020;background:#191307;color:#ffd894}
+
+  /* screenshot */
+  .shot{margin:38px 0 0;border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;background:#07090c;box-shadow:0 30px 80px -40px rgba(0,0,0,.9)}
+  .shot img{display:block;width:100%;height:auto}
+  .shot figcaption{font-size:12.5px;color:var(--muted);padding:10px 14px;border-top:1px solid var(--line);background:var(--panel-2)}
+
+  /* sections */
+  section{padding:68px 0;border-top:1px solid var(--line)}
+  section:first-of-type{border-top:0}
+  h2{font-size:clamp(1.5rem,2.6vw,2.05rem);letter-spacing:-.02em;margin:0 0 8px;font-weight:700}
+  .sub{color:var(--muted);margin:0 0 30px;max-width:66ch}
+  h3{font-size:1.06rem;margin:0 0 8px;letter-spacing:-.01em}
+
+  /* download */
+  .dl{display:grid;grid-template-columns:1.45fr 1fr;gap:18px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:24px}
+  .card.alt{background:var(--panel-2)}
+  .file{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin:2px 0 14px}
+  .file code{font-size:14px;color:#e9eef5;background:#0a0e13;border:1px solid var(--line);border-radius:7px;padding:5px 9px}
+  .size{font-size:13px;color:var(--muted)}
+  .dl .btn{width:100%;justify-content:center}
+  .hash{margin:16px 0 0;font-size:11.5px;color:#6f7f92;word-break:break-all;font-family:ui-monospace,Menlo,monospace;line-height:1.5}
+  .note{font-size:13px;color:var(--muted);margin:14px 0 0}
+  .note strong{color:#d5dfea;font-weight:600}
+  .dl-list{margin:0;padding:0;list-style:none;font-size:14px;color:#c3cfdd}
+  .dl-list li{padding:7px 0;border-bottom:1px solid #171d25;display:flex;gap:10px}
+  .dl-list li:last-child{border-bottom:0}
+  .dl-list li span{color:var(--muted);min-width:64px}
+
+  /* features */
+  .grid{display:grid;grid-template-columns:repeat(2,1fr);gap:18px}
+  .feature{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:24px}
+  .feature p{color:var(--muted);margin:0;font-size:14.5px}
+  .feature ul{margin:12px 0 0;padding-left:18px;color:#c2cedc;font-size:14px}
+  .feature li{margin:5px 0}
+  .feature li::marker{color:var(--accent)}
+  pre{margin:14px 0 0;background:#080b0f;border:1px solid var(--line);border-radius:10px;padding:14px 16px;overflow-x:auto;font-size:13px;line-height:1.6;color:#cfdae7}
+  pre .c{color:#61707f}
+  pre .k{color:var(--accent)}
+
+  /* steps */
+  ol.steps{counter-reset:s;list-style:none;margin:0;padding:0;display:grid;gap:12px}
+  ol.steps li{counter-increment:s;display:grid;grid-template-columns:30px 1fr;gap:14px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 18px;font-size:14.5px;color:#c8d4e2}
+  ol.steps li::before{content:counter(s);display:grid;place-items:center;width:26px;height:26px;border-radius:8px;background:#1a222c;color:var(--accent);font-size:12.5px;font-weight:700}
+  ol.steps b{color:#eaf0f7}
+  .inch{background:#080b0f;border:1px solid var(--line);border-radius:9px;padding:10px 12px;margin-top:10px;display:block;overflow-x:auto;font-size:12.5px;color:#bfccdb}
+
+  /* limits */
+  .limits{display:grid;gap:10px;font-size:14.5px;color:#c4d0de}
+  .limits div{background:#120f08;border:1px solid #2a2213;border-left:3px solid var(--accent);border-radius:10px;padding:14px 16px}
+  .limits strong{color:#ffe0a3}
+
+  /* faq */
+  details{border-bottom:1px solid var(--line);padding:4px 0}
+  details summary{cursor:pointer;padding:16px 0;font-weight:600;font-size:15.5px;list-style:none;display:flex;justify-content:space-between;gap:16px;align-items:center}
+  details summary::-webkit-details-marker{display:none}
+  details summary::after{content:"+";color:var(--accent);font-weight:400;font-size:20px;line-height:1}
+  details[open] summary::after{content:"–"}
+  details p{margin:0 0 16px;color:var(--muted);font-size:14.5px;max-width:74ch}
+  details p code{background:#0a0e13;border:1px solid var(--line);border-radius:6px;padding:2px 6px}
+
+  footer{border-top:1px solid var(--line);padding:34px 0 46px;color:var(--muted);font-size:13.5px}
+  footer .cols{display:flex;flex-wrap:wrap;gap:26px;justify-content:space-between}
+  footer a{color:#c3cfdd;text-decoration:none;border-bottom:1px solid #2a3341;padding-bottom:1px}
+  footer a:hover{color:var(--accent);border-color:var(--accent)}
+  .fine{margin:18px 0 0;font-size:12.5px;color:#6f7f92}
+
+  @media (max-width:820px){
+    .dl,.grid{grid-template-columns:1fr}
+    .nav nav a:not(.keep){display:none}
+    .nav .pill{display:none}
+    .hero{padding-top:52px}
+    section{padding:52px 0}
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap nav">
+    <a class="brand" href="#top"><span class="mark">SR</span>SoloRender</a>
+    <span class="pill">v1.0.0 · macOS</span>
+    <nav>
+      <a href="#download" class="keep">Download</a>
+      <a href="#features">Wat het doet</a>
+      <a href="#installeren">Installeren</a>
+      <a href="#faq">Vragen</a>
+    </nav>
+  </div>
+</header>
+
+<main id="top">
+
+  <div class="wrap hero">
+    <span class="eyebrow">VST3 &amp; AU voor FL Studio</span>
+    <h1>Elk spoor zoals het in je mix klinkt.</h1>
+    <p class="lede">
+      FL's <em>Split mixer tracks</em> geeft je elk spoor met alleen zijn eigen inserts — de drumbus,
+      de reverb-send en de glue op je master ontbreken. SoloRender neemt per spoor op wat er op de
+      Master aankomt, dus door al je bussen, sends en master-effecten heen.
+    </p>
+    <div class="cta">
+      <a class="btn primary" href="#download">Download 1.0.0
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M12 4v11m0 0 4-4m-4 4-4-4M5 19h14"/></svg>
+      </a>
+      <a class="btn ghost" href="https://github.com/DutchPuma/SoloRender/releases/download/v1.0.0/solorender-1.0.0-demo.mp4">Bekijk de demo</a>
+      <span class="meta">Gratis · <b>macOS 11+</b> · universeel (Apple Silicon + Intel)</span>
+    </div>
+
+    <div class="stems" aria-label="Voorbeeld van uitvoer: één WAV per spoor, plus de mix als referentie">
+      <span class="stem"><i>01</i>Kick</span>
+      <span class="stem"><i>02</i>Snare</span>
+      <span class="stem"><i>03</i>808</span>
+      <span class="stem"><i>04</i>Keys</span>
+      <span class="stem"><i>05</i>Lead</span>
+      <span class="stem"><i>06</i>Vocal</span>
+      <span class="stem mix"><i>↺</i>Mix — referentie</span>
+    </div>
+  </div>
+
+  <div class="wrap">
+    <figure class="shot">
+      <img src="editor.png" alt="De SoloRender-editor: inserts, modus, mixer track, opnemen en de sheet-editor" width="1600" height="1174">
+      <figcaption>De editor: inserts kiezen, modus, mixer track en de sheet die alle instances tegelijk lezen.</figcaption>
+    </figure>
+  </div>
+
+  <section id="download">
+    <div class="wrap">
+      <h2>Download SoloRender 1.0.0</h2>
+      <p class="sub">
+        Gratis, geen account. Dit zijn de bestanden van de
+        <a href="https://github.com/DutchPuma/SoloRender/releases/tag/v1.0.0">releasepagina</a>,
+        waar ook de changelog staat: <code>SoloRender.vst3</code>, de AU-versie,
+        <code>install.sh</code> en het FL-script.
+      </p>
+
+      <div class="dl">
+        <div class="card">
+          <h3>macOS — VST3 + AU</h3>
+          <div class="file">
+            <code>SoloRender-1.0.0-macOS.zip</code>
+            <span class="size">7,6 MB</span>
+          </div>
+          <a class="btn primary" href="https://github.com/DutchPuma/SoloRender/releases/download/v1.0.0/SoloRender-1.0.0-macOS.zip">Download voor macOS
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M12 4v11m0 0 4-4m-4 4-4-4M5 19h14"/></svg>
+          </a>
+          <p class="note">Universeel: Apple Silicon én Intel, macOS 11 of nieuwer. FL Studio op macOS leest VST3.</p>
+          <p class="hash">sha256 f674aed529aff3d30f7877782a6ba3518eb5248a7a7d94e7d7812ac829d707a6</p>
+        </div>
+
+        <div class="card alt">
+          <h3>In de zip</h3>
+          <ul class="dl-list">
+            <li><span>VST3</span>SoloRender.vst3</li>
+            <li><span>AU</span>SoloRender.component</li>
+            <li><span>Script</span>install.sh</li>
+            <li><span>Uitleg</span>QUICKSTART.txt</li>
+            <li><span>FL</span>fl-script/device_SoloRender.py</li>
+            <li><span>Controle</span>SHA256SUMS</li>
+          </ul>
+        </div>
+      </div>
+
+      <p class="note">
+        <strong>Eerste start:</strong> de plugin is ad-hoc getekend, niet genotariseerd door Apple, dus macOS
+        kan één keer waarschuwen. Ga naar <em>Systeeminstellingen → Privacy en beveiliging</em> en kies
+        <em>Toch openen</em>, of zet in één regel:
+        <code>xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/VST3/SoloRender.vst3</code>
+      </p>
+    </div>
+  </section>
+
+  <section id="features">
+    <div class="wrap">
+      <h2>Wat het doet</h2>
+      <p class="sub">Eén plugin op elke mixer track. Alle instances lezen dezelfde instructie, dus je zegt één keer welke sporen meedoen en de rest zwijgt.</p>
+
+      <div class="grid">
+        <div class="feature">
+          <h3>Stems die je mix zijn</h3>
+          <p>Bij elke export klinkt er één spoor, en een SoloRender op de Master neemt op wat daar aankomt. Alles wat je op de bus, de send en de master hebt gezet zit er dus in.</p>
+          <ul>
+            <li>Door bussen en sends heen</li>
+            <li>Met of zonder je master-limiter</li>
+            <li>Mix als referentie mee (+mix)</li>
+          </ul>
+        </div>
+
+        <div class="feature">
+          <h3>De sheet: één regel per ronde</h3>
+          <p>Geen geklik in solo- en muteknoppen. Je schrijft op welke sporen meedoen, en de plugin schuift na elke export zelf door naar de volgende ronde.</p>
+<pre><span class="c"># ~/Documents/SoloRender/sheet.txt</span>
+active: 1
+auto: next          <span class="c"># na elke opname door</span>
+take: Mix stems
+<span class="k">each: 2-12 !7 +mix</span>  <span class="c"># 2 t/m 12, niet 7</span></pre>
+        </div>
+
+        <div class="feature">
+          <h3>Twee manieren van opnemen</h3>
+          <p>Real-time met de eigen recorder, of via FL's eigen export die veel sneller is dan realtime. De plugin merkt dat FL offline rendert en wacht op de schrijver in plaats van audio weg te gooien.</p>
+          <ul>
+            <li><b>In VST (auto)</b> — play, en alle stems staan er</li>
+            <li><b>Turbo (export)</b> — FL exporteert, jij drukt door</li>
+            <li>24-bit WAV, sample rate van de host</li>
+          </ul>
+        </div>
+
+        <div class="feature">
+          <h3>Klikvrij, en eerlijk over grenzen</h3>
+          <p>De gate gaat met een ramp van 8 ms dicht, dus geen tikken in je stems. En waar een VST iets niet kán, zegt de plugin dat — geen stille verrassingen.</p>
+          <ul>
+            <li>8 ms ramp, geen klikken</li>
+            <li>Fout in de sheet? De gate blijft open, met regelnummer erbij</li>
+            <li>Je projectbestanden worden nooit aangeraakt</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="installeren">
+    <div class="wrap">
+      <h2>In twee minuten in FL Studio</h2>
+      <p class="sub">Uitpakken, installeren, en dan één keer instellen welke sporen een stem worden.</p>
+
+      <ol class="steps">
+        <li><div>Pak de zip uit en start de installer.<code class="inch">unzip SoloRender-1.0.0-macOS.zip &amp;&amp; cd SoloRender-1.0.0-macOS &amp;&amp; bash install.sh</code></div></li>
+        <li><div>In FL: <b>Options → Manage plugins → Find more plugins</b> en zet de VST3-map aan. SoloRender staat er daarna bij als <b>SoloRender</b>.</div></li>
+        <li><div>Zet SoloRender <b>als laatste</b> in de insert van elk spoor dat een stem wordt, en één op de <b>Master</b> met mode <b>Capture (master)</b>.</div></li>
+        <li><div>Per instance: <b>Mixer track</b> = het spoilernummer van dat spoor, en <b>Record stems</b> aan.</div></li>
+        <li><div>Open <b>Geavanceerd</b>, zet de sheet op bijvoorbeeld <code>each: 2-12 !7 +mix</code> en klik <b>Opslaan &amp; toepassen</b>.</div></li>
+        <li><div>Doe <b>File → Export → WAV</b> en herhaal tot de status <b>Klaar</b> zegt. Je stems staan in <code>~/Documents/SoloRender/stems/Mix stems/</code>.</div></li>
+      </ol>
+    </div>
+  </section>
+
+  <section>
+    <div class="wrap">
+      <h2>Wat het niet kan</h2>
+      <p class="sub">Belangrijker dan wat het wel kan, als je stems gaat uitwisselen.</p>
+      <div class="limits">
+        <div><strong>Sidechain.</strong> Zwijgt de kick, dan duikt de 808 niet meer weg. Neem de kick mee in de pass van de 808, of render die zonder SoloRender.</div>
+        <div><strong>Master-compressie.</strong> Een stem alleen door de master-compressor wordt anders samengedrukt dan in de volle mix. Zet SoloRender vóór je limiter als de stems opnieuw gemixt worden.</div>
+        <div><strong>Eén export per spoor.</strong> Het doorschuiven gaat vanzelf; op Export klikken nog niet.</div>
+        <div><strong>Staart.</strong> De opname stopt als de transport stopt — FX-tails daarna zitten er niet in.</div>
+      </div>
+    </div>
+  </section>
+
+  <section id="faq">
+    <div class="wrap">
+      <h2>Vragen</h2>
+
+      <details>
+        <summary>Waarom waarschuwt macOS bij de eerste start?</summary>
+        <p>De plugin is ad-hoc getekend en niet genotariseerd door Apple; dat kan pas met een Apple Developer ID. Ga naar <em>Systeeminstellingen → Privacy en beveiliging</em>, scroll naar beneden en kies <em>Toch openen</em>. Of zet in Terminal <code>xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/VST3/SoloRender.vst3</code>.</p>
+      </details>
+
+      <details>
+        <summary>Werkt het ook op Windows?</summary>
+        <p>Nee. Deze release is macOS 11+ (universeel: Apple Silicon en Intel), als VST3 en AU.</p>
+      </details>
+
+      <details>
+        <summary>Wat kost het?</summary>
+        <p>Niets. 1.0.0 is gratis te downloaden, zonder account. Er zit geen licentiecontrole of telemetrie in de plugin.</p>
+      </details>
+
+      <details>
+        <summary>Wat is het verschil met "Split mixer tracks"?</summary>
+        <p>FL rendert daar elke mixer track met alleen zijn eigen inserts. Alles wat daarna komt — de drumbus, de reverb-send, de glue-compressor op de master — ontbreekt, dus je trackouts klinken anders dan je mix. SoloRender neemt op wat er op de Master aankomt, waardoor elk spoor klinkt zoals in je mix. Voor de klassieke trackout kun je de gate met FL's eigen export combineren.</p>
+      </details>
+
+      <details>
+        <summary>Kan het mijn project kapotmaken?</summary>
+        <p>Nee. De plugin leest de sheet en schrijft alleen WAV's in <code>~/Documents/SoloRender/</code>. Je projectbestand en je audio worden niet gewijzigd of verplaatst.</p>
+      </details>
+
+      <details>
+        <summary>Hoe weet ik dat de stems samen je mix zijn?</summary>
+        <p>Zet <code>+mix</code> in de sheet: dan rendert de hele mix als referentie mee. Met <em>Optellen tot mix</em> in de editor controleert de plugin of de stems samen precies die mix zijn.</p>
+      </details>
+
+      <details>
+        <summary>Ik gebruik een andere DAW dan FL Studio.</summary>
+        <p>De AU- en VST3-versie laden in elke host die dat formaat ondersteunt, maar de gate-flow, de sheet en het doorschuiven zijn op FL Studio gebouwd en getest. Reken buiten FL op de basis: gate en eigen opname.</p>
+      </details>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <div class="cols">
+      <div>
+        <strong style="color:#e9eef5">SoloRender</strong> — mix-stems uit FL Studio.<br>
+        Gemaakt door een producer, dagelijks in gebruik.
+      </div>
+      <div>
+        <a href="https://github.com/DutchPuma/SoloRender">GitHub</a> ·
+        <a href="https://github.com/DutchPuma/SoloRender/releases">Alle releases</a> ·
+        <a href="https://github.com/DutchPuma/SoloRender/blob/main/README.md">Documentatie</a> ·
+        <a href="https://github.com/DutchPuma/SoloRender/issues">Melding maken</a>
+      </div>
+    </div>
+    <p class="fine">
+      Versie 1.0.0 · macOS 11+ · VST3 + AU · pluginval strictness 10 groen voor beide formaten.
+      Geen account, geen cloud, geen tracking.
+    </p>
+  </div>
+</footer>
+
+</body>
+</html>
