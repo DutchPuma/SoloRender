@@ -148,6 +148,8 @@
     section{padding:52px 0}
     pre{font-size:12px}
   }
+  /* Nog geen checkout: een knop die wacht ziet er ook zo uit. */
+  .btn[aria-disabled="true"]{opacity:.5;cursor:not-allowed;box-shadow:none}
 </style>
 </head>
 <body>
@@ -236,8 +238,8 @@
         </div>
       </div>
 
-      <p class="fine">Prijzen zijn inclusief btw. Betaling, facturen en opzeggen lopen via Lemon Squeezy. Je abonnement loopt door tot je opzegt.</p>
-      <p class="fine" id="checkout-note">De abonnementen gaan binnenkort open. Laat je e-mail achter via GitHub, dan krijg je bericht zodra de checkout live is.</p>
+      <p class="fine">Prijzen zijn inclusief btw. Betaling, facturen en opzeggen lopen straks via Lemon Squeezy. Je abonnement loopt door tot je opzegt.</p>
+      <p class="fine" id="checkout-note">De abonnementen gaan binnenkort open. Volg <a href="https://github.com/DutchPuma/SoloRender">de repo</a> op GitHub; daar verschijnt bericht zodra de checkout live is.</p>
     </div>
   </section>
 
@@ -245,7 +247,7 @@
     <div class="wrap">
       <h2>Download SoloRender 1.0.4</h2>
       <p class="sub">
-        Je installer en licentiesleutel staan na je betaling in je account. Wat er per
+        Zodra de abonnementen open zijn, staan je installer en licentiesleutel na je betaling in je account. Wat er per
         versie verandert, staat in de
         <a href="https://github.com/DutchPuma/SoloRender/blob/main/CHANGELOG.md">changelog</a>.
       </p>
@@ -259,7 +261,7 @@
           <a class="btn primary" data-checkout="yearly" href="#abonnement">Abonnement afsluiten
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M12 4v11m0 0 4-4m-4 4-4-4M5 19h14"/></svg>
           </a>
-          <p class="note">Universeel: Apple Silicon én Intel, macOS 11 of nieuwer. FL Studio op macOS leest VST3. Installer en licentiesleutel krijg je na je betaling, in je account.</p>
+          <p class="note">Universeel: Apple Silicon én Intel, macOS 11 of nieuwer. FL Studio op macOS leest VST3. Zodra de abonnementen open zijn, krijg je installer en licentiesleutel in je account.</p>
         </div>
 
         <div class="card alt">
@@ -359,6 +361,7 @@ take: Mix stems
     <div class="wrap">
       <h2>In twee minuten in FL Studio</h2>
       <p class="sub">Uitpakken, installeren, en dan één keer instellen welke sporen een stem worden.</p>
+      <p class="sub"><strong>Nog niet beschikbaar.</strong> De abonnementen en de installer gaan binnenkort open; deze stappen zijn voor daarna.</p>
 
       <ol class="steps">
         <li><div>Pak de zip uit en start de installer.<code class="inch">unzip SoloRender-1.0.4-macOS.zip<br>cd SoloRender-1.0.4-macOS &amp;&amp; bash install.sh</code></div></li>
@@ -400,7 +403,7 @@ take: Mix stems
 
       <details>
         <summary>Wat kost het?</summary>
-        <p>€ 1,99 per maand of € 19,99 per jaar, inclusief btw, voor Vocal Rack én SoloRender samen. Je betaalt via Lemon Squeezy en kunt maandelijks opzeggen. Er zit geen telemetrie in de plugin.</p>
+        <p>€ 1,99 per maand of € 19,99 per jaar, inclusief btw, voor Vocal Rack én SoloRender samen. Je betaalt straks via Lemon Squeezy en kunt maandelijks opzeggen. Er zit geen telemetrie in de plugin.</p>
       </details>
 
       <details>
@@ -454,13 +457,18 @@ take: Mix stems
   const note = document.getElementById("checkout-note");
   const ready = CHECKOUT.monthly && CHECKOUT.yearly;
   if (ready && note) note.hidden = true;
+  function uit (el) {
+    el.setAttribute("aria-disabled", "true");
+    el.removeAttribute("href");
+    el.setAttribute("tabindex", "-1");
+  }
   document.querySelectorAll("[data-checkout]").forEach(function (el) {
     if (ready) el.href = CHECKOUT[el.dataset.checkout];
-    else el.setAttribute("aria-disabled", "true");
+    else uit(el);
   });
   document.querySelectorAll("[data-portal]").forEach(function (el) {
     if (PORTAL) el.href = PORTAL;
-    else el.setAttribute("aria-disabled", "true");
+    else uit(el);
   });
 </script>
 
