@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# Versiebeleid: elke commit hoogt de patchversie met 0.0.1 op.
+# Zet CMakeLists.txt, de README, QUICKSTART.txt en docs/index.html gelijk en staget ze,
+# zodat de commit meteen de nieuwe versie bevat.
+#
+# Overslaan: SKIP_VERSION_BUMP=1 git commit -m "..."
+# (bijvoorbeeld voor deze tooling zelf, of een merge)
+set -euo pipefail
+
+if [ "${SKIP_VERSION_BUMP:-0}" = "1" ]; then
+    exit 0
+fi
+cd "$(git rev-parse --show-toplevel)"
+
+# Een merge of rebase voegt geen nieuwe wijziging toe: niet nog eens ophogen.
+GITDIR="$(git rev-parse --git-dir)"
+if [ -f "$GITDIR/MERGE_HEAD" ] || [ -d "$GITDIR/rebase-merge" ] || [ -d "$GITDIR/rebase-apply" ]; then
+    exit 0
+fi
+
+# Niets gestaged: dan maakt git zelf geen commit.
+if git diff --cached --quiet; then
+    exit 0
+fi
+
+# Alleen de versiebestanden gestaged (bijv. na een handmatige bump)? Dan niet nog eens.
+VERSIONED='^(CMakeLists\.txt|README\.md|QUICKSTART\.txt|docs/index\.html)$'
+OTHERS="$(git diff --cached --name-only | grep -vE "$VERSIONED" || true)"
+if [ -z "$OTHERS" ]; then
+    exit 0
+fi
+
+./scripts/version.sh --bump
+
+for f in CMakeLists.txt README.md QUICKSTART.txt docs/index.html; do
+    [ -f "$f" ] && git add -- "$f"
+done

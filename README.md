@@ -3,7 +3,7 @@
 [**Download en uitleg: dutchpuma.github.io/SoloRender →**](https://dutchpuma.github.io/SoloRender/)
 
 **Release 1.0.3** · universeel (arm64 + x86_64), macOS 11+ · pluginval **strictness 10** groen voor VST3 én AU ·
-[release-opmerkingen](docs/release-notes-1.0.3.md) · [demo (42 s)](demo/solorender-1.0.0-demo.mp4) · [changelog](CHANGELOG.md)
+[release-opmerkingen](https://github.com/DutchPuma/SoloRender/releases/latest) · [demo (42 s)](demo/solorender-1.0.0-demo.mp4) · [changelog](CHANGELOG.md)
 
 ## In twee minuten in FL Studio
 
@@ -129,6 +129,33 @@ Daarom werkt SoloRender anders, en dat is precies wat het wel kan:
 2. **Eigen stem-recorder** — elke instance neemt tijdens het afspelen zijn eigen input op als
    WAV, in `~/Documents/SoloRender/stems/<take>/track-005.wav`. Eén playthrough = alle
    geselecteerde stems, zonder export-dialoog.
+
+## Versie
+
+De versie staat op één plek: de `project(...VERSION...)`-regel in `CMakeLists.txt`. Elke commit
+hoogt de patch met 0.0.1 op; de pre-commit hook (`.githooks/pre-commit` → `scripts/version.sh --bump`)
+zet de README, `QUICKSTART.txt` en `docs/index.html` meteen gelijk en staget ze. `scripts/make_release.sh`
+leest de versie uit `CMakeLists.txt`, dus je hoeft nergens anders meer aan te komen.
+
+Eenmalig aanzetten na een clone:
+
+```bash
+git config core.hooksPath .githooks
+```
+
+Zelf een versie zetten, of alleen controleren of alles gelijk staat:
+
+```bash
+./scripts/version.sh --set 1.1.0
+./scripts/version.sh
+```
+
+Een commit zonder ophogen (bijvoorbeeld voor deze tooling zelf, of een merge):
+`SKIP_VERSION_BUMP=1 git commit -m "..."`. De hook slaat ook vanzelf over als er alleen
+versiebestanden in de commit zitten, zodat een handmatige bump niet dubbel telt.
+
+`CHANGELOG.md` en `docs/release-notes-<versie>.md` horen bij een release en blijven staan zoals
+ze zijn: dat is geschiedenis, geen versienummer.
 
 ## Bouwen (macOS)
 
