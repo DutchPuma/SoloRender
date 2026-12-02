@@ -205,7 +205,7 @@
   <section id="abonnement">
     <div class="wrap">
       <h2>Eén abonnement, allebei de plugins</h2>
-      <p class="sub">SoloRender en Vocal Rack zitten in hetzelfde abonnement. Je krijgt één licentiesleutel die in beide plugins werkt, en de installers staan in je account. Opzeggen kan maandelijks.</p>
+      <p class="sub">SoloRender en Vocal Rack zitten in hetzelfde abonnement. Straks krijg je één licentie die in beide plugins werkt, en staan de installers in je account. Opzeggen kan maandelijks.</p>
 
       <div class="plans">
         <div class="plan">
@@ -216,7 +216,7 @@
             <li>SoloRender: VST3 en AU</li>
             <li>Vocal Rack: VST3, AU en Standalone</li>
             <li>Alle updates zolang je lid bent</li>
-            <li>Eén licentiesleutel voor je Mac</li>
+            <li>Eén abonnement voor je Mac</li>
           </ul>
           <a class="btn primary" data-checkout="monthly" href="#abonnement">Maandelijks afsluiten</a>
         </div>
@@ -230,13 +230,14 @@
             <li>Alles uit het maandabonnement</li>
             <li>Een jaar lang updates en nieuwe versies</li>
             <li>Prijs vast voor dat jaar</li>
-            <li>Eén licentiesleutel voor je Mac</li>
+            <li>Eén abonnement voor je Mac</li>
           </ul>
           <a class="btn primary" data-checkout="yearly" href="#abonnement">Jaarlijks afsluiten</a>
         </div>
       </div>
 
-      <p class="fine">Prijzen zijn inclusief btw. Betaling, facturen en opzeggen lopen via Lemon Squeezy. Je abonnement loopt door tot je opzegt; de plugin blijft daarna werken tot het eind van de betaalde periode.</p>
+      <p class="fine">Prijzen zijn inclusief btw. Betaling, facturen en opzeggen lopen via Lemon Squeezy. Je abonnement loopt door tot je opzegt.</p>
+      <p class="fine" id="checkout-note">De abonnementen gaan binnenkort open. Laat je e-mail achter via GitHub, dan krijg je bericht zodra de checkout live is.</p>
     </div>
   </section>
 
@@ -399,7 +400,7 @@ take: Mix stems
 
       <details>
         <summary>Wat kost het?</summary>
-        <p>€ 1,99 per maand of € 19,99 per jaar, inclusief btw, voor Vocal Rack én SoloRender samen. Je betaalt via Lemon Squeezy en kunt maandelijks opzeggen. Er zit geen telemetrie in de plugin; de licentiecontrole kijkt alleen of je sleutel geldig is.</p>
+        <p>€ 1,99 per maand of € 19,99 per jaar, inclusief btw, voor Vocal Rack én SoloRender samen. Je betaalt via Lemon Squeezy en kunt maandelijks opzeggen. Er zit geen telemetrie in de plugin.</p>
       </details>
 
       <details>
@@ -434,7 +435,6 @@ take: Mix stems
       </div>
       <div>
         <a href="https://github.com/DutchPuma/SoloRender">GitHub</a> ·
-        <a href="https://github.com/DutchPuma/SoloRender/releases">Alle releases</a> ·
         <a href="https://github.com/DutchPuma/SoloRender/blob/main/README.md">Documentatie</a> ·
         <a href="https://github.com/DutchPuma/SoloRender/issues">Melding maken</a>
       </div>
@@ -446,8 +446,6 @@ take: Mix stems
   </div>
 </footer>
 
-<p class="fine" id="checkout-note" hidden>De abonnementen gaan binnenkort open. Laat je e-mail achter via GitHub, dan krijg je bericht zodra de checkout live is.</p>
-
 <script>
   // Lemon Squeezy: zet hier de checkout-links van de twee varianten en de account-URL.
   // Zolang ze leeg zijn, blijven de knoppen op deze pagina staan en verschijnt de melding hierboven.
@@ -455,7 +453,7 @@ take: Mix stems
   const PORTAL = "";
   const note = document.getElementById("checkout-note");
   const ready = CHECKOUT.monthly && CHECKOUT.yearly;
-  if (!ready && note) note.hidden = false;
+  if (ready && note) note.hidden = true;
   document.querySelectorAll("[data-checkout]").forEach(function (el) {
     if (ready) el.href = CHECKOUT[el.dataset.checkout];
     else el.setAttribute("aria-disabled", "true");

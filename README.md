@@ -2,8 +2,8 @@
 
 [**Download en uitleg: dutchpuma.github.io/SoloRender →**](https://dutchpuma.github.io/SoloRender/)
 
-**Release 1.0.4** · universeel (arm64 + x86_64), macOS 11+ · pluginval **strictness 10** groen voor VST3 én AU ·
-[release-opmerkingen](https://github.com/DutchPuma/SoloRender/releases/latest) · [demo (42 s)](demo/solorender-1.0.0-demo.mp4) · [changelog](CHANGELOG.md)
+**Versie 1.0.4** · universeel (arm64 + x86_64), macOS 11+ · pluginval **strictness 10** groen voor VST3 én AU ·
+[changelog](CHANGELOG.md) · [demo (42 s)](demo/solorender-1.0.0-demo.mp4)
 
 ## In twee minuten in FL Studio
 

@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.4 — nieuwe look
+
+- **Donker glas met oranje verloop**: kaarten met schaduw, glans en glow, en een rustiger
+  achtergrond met korrel.
+- **Avenir Next en Menlo** voor koppen, cijfers en labels; popupmenu's, tooltips en de
+  status-pill in dezelfde stijl.
+- **Achtergrond één keer tekenen** en daarna hergebruiken, zodat slepen soepel blijft.
+- **Kop met routing en tracknummers** opnieuw getekend.
+
 ## 1.0.3 — optellen tot mix, WAV-formaat en tijdselectie
 
 - **Optellen tot mix**: het verschil tussen de mix-referentie en de som van de stems wordt per
