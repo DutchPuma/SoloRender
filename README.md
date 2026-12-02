@@ -1,5 +1,7 @@
 # SoloRender — solo-render VST3 voor FL Studio
 
+[**Download en uitleg: dutchpuma.github.io/SoloRender →**](https://dutchpuma.github.io/SoloRender/)
+
 **Release 1.0.0** · universeel (arm64 + x86_64), macOS 11+ · pluginval **strictness 10** groen voor VST3 én AU ·
 [release-opmerkingen](docs/release-notes-1.0.0.md) · [demo (42 s)](demo/solorender-1.0.0-demo.mp4) · [changelog](CHANGELOG.md)
 
