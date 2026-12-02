@@ -140,7 +140,7 @@
 <header>
   <div class="wrap nav">
     <a class="brand" href="#top"><span class="mark">SR</span>SoloRender</a>
-    <span class="pill">v1.0.0 · macOS</span>
+    <span class="pill">v1.0.3 · macOS</span>
     <nav>
       <a href="#download" class="keep">Download</a>
       <a href="#features">Wat het doet</a>
@@ -161,10 +161,10 @@
       Master aankomt, dus door al je bussen, sends en master-effecten heen.
     </p>
     <div class="cta">
-      <a class="btn primary" href="#download">Download 1.0.0
+      <a class="btn primary" href="#download">Download 1.0.3
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M12 4v11m0 0 4-4m-4 4-4-4M5 19h14"/></svg>
       </a>
-      <a class="btn ghost" href="https://github.com/DutchPuma/SoloRender/releases/download/v1.0.0/solorender-1.0.0-demo.mp4">Bekijk de demo</a>
+      <a class="btn ghost" href="https://github.com/DutchPuma/SoloRender/releases/download/v1.0.3/solorender-1.0.3-demo.mp4">Bekijk de demo</a>
       <span class="meta">Gratis · <b>macOS 11+</b> · universeel (Apple Silicon + Intel)</span>
     </div>
 
@@ -188,10 +188,10 @@
 
   <section id="download">
     <div class="wrap">
-      <h2>Download SoloRender 1.0.0</h2>
+      <h2>Download SoloRender 1.0.3</h2>
       <p class="sub">
         Gratis, geen account. Dit zijn de bestanden van de
-        <a href="https://github.com/DutchPuma/SoloRender/releases/tag/v1.0.0">releasepagina</a>,
+        <a href="https://github.com/DutchPuma/SoloRender/releases/tag/v1.0.3">releasepagina</a>,
         waar ook de changelog staat: <code>SoloRender.vst3</code>, de AU-versie,
         <code>install.sh</code> en het FL-script.
       </p>
@@ -200,14 +200,14 @@
         <div class="card">
           <h3>macOS — VST3 + AU</h3>
           <div class="file">
-            <code>SoloRender-1.0.0-macOS.zip</code>
-            <span class="size">7,6 MB</span>
+            <code>SoloRender-1.0.3-macOS.zip</code>
+            <span class="size">7,7 MB</span>
           </div>
-          <a class="btn primary" href="https://github.com/DutchPuma/SoloRender/releases/download/v1.0.0/SoloRender-1.0.0-macOS.zip">Download voor macOS
+          <a class="btn primary" href="https://github.com/DutchPuma/SoloRender/releases/download/v1.0.3/SoloRender-1.0.3-macOS.zip">Download voor macOS
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M12 4v11m0 0 4-4m-4 4-4-4M5 19h14"/></svg>
           </a>
           <p class="note">Universeel: Apple Silicon én Intel, macOS 11 of nieuwer. FL Studio op macOS leest VST3.</p>
-          <p class="hash">sha256 f674aed529aff3d30f7877782a6ba3518eb5248a7a7d94e7d7812ac829d707a6</p>
+          <p class="hash">sha256 c16f16f380eb3933bfd19fe7a5a7c9acf54b7fb3afd67fb8c68a31c7ff59148a</p>
         </div>
 
         <div class="card alt">
@@ -245,6 +245,7 @@
             <li>Door bussen en sends heen</li>
             <li>Met of zonder je master-limiter</li>
             <li>Mix als referentie mee (+mix)</li>
+            <li><b>Optellen tot mix</b> — het verschil tussen mix en de som van je stems wordt per sample over de stems verdeeld, zodat ze samen weer precies de mix zijn</li>
           </ul>
         </div>
 
@@ -264,7 +265,8 @@ take: Mix stems
           <ul>
             <li><b>In VST (auto)</b> — play, en alle stems staan er</li>
             <li><b>Turbo (export)</b> — FL exporteert, jij drukt door</li>
-            <li>24-bit WAV, sample rate van de host</li>
+            <li>Alleen je <b>tijdselectie</b> renderen (FL 20.7+)</li>
+            <li><b>Naklinktijd</b>: geen, 2, 5 of 10 seconden FX-staart</li>
           </ul>
         </div>
 
@@ -274,7 +276,28 @@ take: Mix stems
           <ul>
             <li>8 ms ramp, geen klikken</li>
             <li>Fout in de sheet? De gate blijft open, met regelnummer erbij</li>
+            <li>Een stem die helemaal stil blijft (onder −100 dB) wordt na de render gemeld — bijna altijd een routing-kwestie</li>
             <li>Je projectbestanden worden nooit aangeraakt</li>
+          </ul>
+        </div>
+
+        <div class="feature">
+          <h3>Jouw formaat, jouw sample rate</h3>
+          <p>Standaard schrijft SoloRender zoals FL: 24-bit op de sample rate van je project. Wil je iets anders, dan kies je het in de onderbalk — het omzetten gebeurt na de render, met windowed-sinc en dither voor 16-bit.</p>
+          <ul>
+            <li>WAV 24-bit of 32-bit float, zoals FL</li>
+            <li>24-bit op 44,1 / 48 / 96 kHz</li>
+            <li>16-bit 44,1 kHz voor cd</li>
+          </ul>
+        </div>
+
+        <div class="feature">
+          <h3>Sidechains en routing zichtbaar</h3>
+          <p>Onder elke insertnaam zie je waar het geluid heen gaat en wat erin komt, met sidechains in oranje. Zo zie je meteen waarom een stem stil bleef of waarom de 808 niet meedeed.</p>
+          <ul>
+            <li>Routing per insert: audio en sidechain, beide kanten op</li>
+            <li><b>Sidechain uit</b> zet de sidechain-routes tijdens een stem even uit en daarna precies terug</li>
+            <li>Batches houden per artiest dezelfde vaste namen</li>
           </ul>
         </div>
       </div>
@@ -287,7 +310,7 @@ take: Mix stems
       <p class="sub">Uitpakken, installeren, en dan één keer instellen welke sporen een stem worden.</p>
 
       <ol class="steps">
-        <li><div>Pak de zip uit en start de installer.<code class="inch">unzip SoloRender-1.0.0-macOS.zip<br>cd SoloRender-1.0.0-macOS &amp;&amp; bash install.sh</code></div></li>
+        <li><div>Pak de zip uit en start de installer.<code class="inch">unzip SoloRender-1.0.3-macOS.zip<br>cd SoloRender-1.0.3-macOS &amp;&amp; bash install.sh</code></div></li>
         <li><div>In FL: <b>Options → Manage plugins → Find more plugins</b> en zet de VST3-map aan. SoloRender staat er daarna bij als <b>SoloRender</b>.</div></li>
         <li><div>Zet SoloRender <b>als laatste</b> in de insert van elk spoor dat een stem wordt, en één op de <b>Master</b> met mode <b>Capture (master)</b>.</div></li>
         <li><div>Per instance: <b>Mixer track</b> = het spoilernummer van dat spoor, en <b>Record stems</b> aan.</div></li>
@@ -302,10 +325,10 @@ take: Mix stems
       <h2>Wat het niet kan</h2>
       <p class="sub">Belangrijker dan wat het wel kan, als je stems gaat uitwisselen.</p>
       <div class="limits">
-        <div><strong>Sidechain.</strong> Zwijgt de kick, dan duikt de 808 niet meer weg. Neem de kick mee in de pass van de 808, of render die zonder SoloRender.</div>
+        <div><strong>Sidechain.</strong> Zwijgt de kick, dan duikt de 808 niet meer weg. Zet <em>Sidechain uit</em> aan om de sidechain-routes tijdens een stem even uit te zetten — het ducken zit dan niet in de stem — of neem de kick mee in de pass van de 808.</div>
         <div><strong>Master-compressie.</strong> Een stem alleen door de master-compressor wordt anders samengedrukt dan in de volle mix. Zet SoloRender vóór je limiter als de stems opnieuw gemixt worden.</div>
         <div><strong>Eén export per spoor.</strong> Het doorschuiven gaat vanzelf; op Export klikken nog niet.</div>
-        <div><strong>Staart.</strong> De opname stopt als de transport stopt — FX-tails daarna zitten er niet in.</div>
+        <div><strong>Staart.</strong> De opname stopt als de transport stopt. Zet <em>Staart</em> op 2, 5 of 10 seconden om de FX-tail mee te nemen.</div>
       </div>
     </div>
   </section>
@@ -326,7 +349,7 @@ take: Mix stems
 
       <details>
         <summary>Wat kost het?</summary>
-        <p>Niets. 1.0.0 is gratis te downloaden, zonder account. Er zit geen licentiecontrole of telemetrie in de plugin.</p>
+        <p>Niets. 1.0.3 is gratis te downloaden, zonder account. Er zit geen licentiecontrole of telemetrie in de plugin.</p>
       </details>
 
       <details>
@@ -341,7 +364,7 @@ take: Mix stems
 
       <details>
         <summary>Hoe weet ik dat de stems samen je mix zijn?</summary>
-        <p>Zet <code>+mix</code> in de sheet: dan rendert de hele mix als referentie mee. Met <em>Optellen tot mix</em> in de editor controleert de plugin of de stems samen precies die mix zijn.</p>
+        <p>Zet <code>+mix</code> in de sheet: dan rendert de hele mix als referentie mee. Met <em>Optellen tot mix</em> verdeelt de plugin het verschil tussen die mix en de som van je stems per sample over de stems, zodat ze samen weer precies de mix vormen.</p>
       </details>
 
       <details>
@@ -367,7 +390,7 @@ take: Mix stems
       </div>
     </div>
     <p class="fine">
-      Versie 1.0.0 · macOS 11+ · VST3 + AU · pluginval strictness 10 groen voor beide formaten.
+      Versie 1.0.3 · macOS 11+ · VST3 + AU · pluginval strictness 10 groen voor beide formaten.
       Geen account, geen cloud, geen tracking.
     </p>
   </div>
