@@ -2,6 +2,8 @@
 
 [**Download en uitleg: dutchpuma.github.io/SoloRender →**](https://dutchpuma.github.io/SoloRender/)
 
+**Download (nu gratis):** [SoloRender 1.0.4 voor macOS](https://github.com/DutchPuma/SoloRender/releases/tag/v1.0.4) — VST3 + AU, universeel. Geen account of sleutel nodig.
+
 **Versie 1.0.4** · universeel (arm64 + x86_64), macOS 11+ · pluginval **strictness 10** groen voor VST3 én AU ·
 [changelog](CHANGELOG.md) · [demo (42 s)](demo/solorender-1.0.0-demo.mp4)
 

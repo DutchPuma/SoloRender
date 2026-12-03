@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SoloRender — mix-stems uit FL Studio</title>
-<meta name="description" content="SoloRender neemt elk spoor op zoals het in je mix klinkt: door je bussen, sends en master-effecten heen. VST3 en AU voor macOS.">
+<meta name="description" content="SoloRender neemt elk spoor op zoals het in je mix klinkt: door je bussen, sends en master-effecten heen. VST3 en AU voor macOS, nu gratis.">
 <meta property="og:title" content="SoloRender — mix-stems uit FL Studio">
-<meta property="og:description" content="Elk spoor zoals het in je mix klinkt. VST3 en AU voor macOS.">
+<meta property="og:description" content="Elk spoor zoals het in je mix klinkt. VST3 en AU voor macOS, nu gratis.">
 <meta property="og:type" content="website">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230a0c0f'/%3E%3Ctext x='32' y='43' font-family='-apple-system,Helvetica,sans-serif' font-size='26' font-weight='700' fill='%23ffc861' text-anchor='middle'%3ESR%3C/text%3E%3C/svg%3E">
 <style>
@@ -105,21 +105,6 @@
   ol.steps b{color:#eaf0f7}
   .inch{background:#080b0f;border:1px solid var(--line);border-radius:9px;padding:10px 12px;margin-top:10px;display:block;overflow-x:auto;font-size:12.5px;line-height:1.7;color:#bfccdb}
 
-  /* abonnement */
-  .plans{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;margin-top:26px}
-  .plan{position:relative;background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:26px;min-width:0}
-  .plan.featured{border-color:#4a3a1c;box-shadow:0 22px 50px -32px rgba(255,200,97,.5)}
-  .plan .tag{position:absolute;top:-11px;left:22px;padding:3px 10px;border-radius:999px;background:var(--accent);color:var(--accent-ink);font-size:11.5px;font-weight:700;letter-spacing:.03em;text-transform:uppercase}
-  .plan h3{margin:0 0 6px}
-  .plan .price{font-size:2.1rem;font-weight:750;letter-spacing:-.03em;margin:0 0 4px}
-  .plan .price span{font-size:14px;font-weight:500;color:var(--muted);letter-spacing:0}
-  .plan .sub{color:var(--muted);font-size:14px;margin:0 0 16px}
-  .plan ul{margin:0 0 20px;padding-left:18px;color:#c2cedc;font-size:14px}
-  .plan li{margin:6px 0}
-  .plan li::marker{color:var(--accent)}
-  .plan .btn{width:100%;justify-content:center}
-  .fine{font-size:13px;color:var(--muted);margin-top:18px}
-
   /* limits */
   .limits{display:grid;gap:10px;font-size:14.5px;color:#c4d0de}
   .limits div{background:#120f08;border:1px solid #2a2213;border-left:3px solid var(--accent);border-radius:10px;padding:14px 16px}
@@ -148,8 +133,6 @@
     section{padding:52px 0}
     pre{font-size:12px}
   }
-  /* Nog geen checkout: een knop die wacht ziet er ook zo uit. */
-  .btn[aria-disabled="true"]{opacity:.5;cursor:not-allowed;box-shadow:none}
 </style>
 </head>
 <body>
@@ -159,7 +142,6 @@
     <a class="brand" href="#top"><span class="mark">SR</span>SoloRender</a>
     <span class="pill">v1.0.4 · macOS</span>
     <nav>
-      <a href="#abonnement">Abonnement</a>
       <a href="#download" class="keep">Download</a>
       <a href="#features">Wat het doet</a>
       <a href="#installeren">Installeren</a>
@@ -179,11 +161,11 @@
       Master aankomt, dus door al je bussen, sends en master-effecten heen.
     </p>
     <div class="cta">
-      <a class="btn primary" data-checkout="yearly" href="#abonnement">Abonnement vanaf € 1,99 p/m
+      <a class="btn primary" href="https://github.com/DutchPuma/SoloRender/releases/download/v1.0.4/SoloRender-1.0.4-macOS.zip">Download 1.0.4 — gratis
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M12 4v11m0 0 4-4m-4 4-4-4M5 19h14"/></svg>
       </a>
       <a class="btn ghost" href="demo/solorender-demo.mp4">Bekijk de demo</a>
-      <span class="meta">Abonnement · <b>macOS 11+</b> · universeel (Apple Silicon + Intel)</span>
+      <span class="meta">Gratis · <b>macOS 11+</b> · universeel (Apple Silicon + Intel)</span>
     </div>
 
     <div class="stems" aria-label="Voorbeeld van uitvoer: één WAV per spoor, plus de mix als referentie">
@@ -204,42 +186,28 @@
     </figure>
   </div>
 
-  <section id="abonnement">
+  <section id="gratis">
     <div class="wrap">
-      <h2>Eén abonnement, allebei de plugins</h2>
-      <p class="sub">SoloRender en Vocal Rack zitten in hetzelfde abonnement. Straks krijg je één licentie die in beide plugins werkt, en staan de installers in je account. Opzeggen kan maandelijks.</p>
+      <h2>Nu gratis, voor vrienden</h2>
+      <p class="sub">Deze 1.0.4 is de build die ik nu deel. Geen account, geen sleutel, geen checkout: download, pak uit en installeren. Deel de link gerust. De betaalde abonnementen voor SoloRender én Vocal Rack (€ 1,99 per maand of € 19,99 per jaar) gaan volgende week open; deze versie heeft geen licentiecode.</p>
 
-      <div class="plans">
-        <div class="plan">
-          <h3>Maandelijks</h3>
-          <p class="price">€ 1,99 <span>/ maand</span></p>
-          <p class="sub">Op elk moment opzegbaar.</p>
+      <div class="grid">
+        <div class="feature">
+          <h3>Wat je nu krijgt</h3>
           <ul>
-            <li>SoloRender: VST3 en AU</li>
-            <li>Vocal Rack: VST3, AU en Standalone</li>
-            <li>Alle updates zolang je lid bent</li>
-            <li>Eén abonnement voor je Mac</li>
+            <li>SoloRender 1.0.4: VST3 en AU</li>
+            <li>Universeel: Apple Silicon en Intel, macOS 11+</li>
+            <li>Alle functies, zonder beperking</li>
+            <li>Geen account en geen telemetrie</li>
           </ul>
-          <a class="btn primary" data-checkout="monthly" href="#abonnement">Maandelijks afsluiten</a>
         </div>
 
-        <div class="plan featured">
-          <span class="tag">2 maanden gratis</span>
-          <h3>Jaarlijks</h3>
-          <p class="price">€ 19,99 <span>/ jaar</span></p>
-          <p class="sub">In plaats van € 23,88 per jaar.</p>
-          <ul>
-            <li>Alles uit het maandabonnement</li>
-            <li>Een jaar lang updates en nieuwe versies</li>
-            <li>Prijs vast voor dat jaar</li>
-            <li>Eén abonnement voor je Mac</li>
-          </ul>
-          <a class="btn primary" data-checkout="yearly" href="#abonnement">Jaarlijks afsluiten</a>
+        <div class="feature">
+          <h3>Volgende week</h3>
+          <p>Eén abonnement voor beide plugins, met een licentie die in SoloRender en Vocal Rack werkt en de installers in je account.</p>
+          <a class="btn ghost" href="https://github.com/DutchPuma/SoloRender" style="margin-top:14px">Volg de repo voor bericht</a>
         </div>
       </div>
-
-      <p class="fine">Prijzen zijn inclusief btw. Betaling, facturen en opzeggen lopen straks via Lemon Squeezy. Je abonnement loopt door tot je opzegt.</p>
-      <p class="fine" id="checkout-note">De abonnementen gaan binnenkort open. Volg <a href="https://github.com/DutchPuma/SoloRender">de repo</a> op GitHub; daar verschijnt bericht zodra de checkout live is.</p>
     </div>
   </section>
 
@@ -247,8 +215,7 @@
     <div class="wrap">
       <h2>Download SoloRender 1.0.4</h2>
       <p class="sub">
-        Zodra de abonnementen open zijn, staan je installer en licentiesleutel na je betaling in je account. Wat er per
-        versie verandert, staat in de
+        Gratis, zonder account. Wat er per versie verandert, staat in de
         <a href="https://github.com/DutchPuma/SoloRender/blob/main/CHANGELOG.md">changelog</a>.
       </p>
 
@@ -257,22 +224,23 @@
           <h3>macOS — VST3 + AU</h3>
           <div class="file">
             <code>SoloRender-1.0.4-macOS.zip</code>
+            <span class="size">7,7 MB</span>
           </div>
-          <a class="btn primary" data-checkout="yearly" href="#abonnement">Abonnement afsluiten
+          <a class="btn primary" href="https://github.com/DutchPuma/SoloRender/releases/download/v1.0.4/SoloRender-1.0.4-macOS.zip">Download de zip
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M12 4v11m0 0 4-4m-4 4-4-4M5 19h14"/></svg>
           </a>
-          <p class="note">Universeel: Apple Silicon én Intel, macOS 11 of nieuwer. FL Studio op macOS leest VST3. Zodra de abonnementen open zijn, krijg je installer en licentiesleutel in je account.</p>
+          <p class="note">Universeel: Apple Silicon én Intel, macOS 11 of nieuwer. FL Studio op macOS leest VST3. Bevat ook de AU en <code>install.sh</code>.</p>
+          <p class="hash">sha256: 19a52c377c1a7de028cb9abcd69b0a9b6ec9b576965fc339981433cc79c3ba82</p>
         </div>
 
         <div class="card alt">
-          <h3>Al geabonneerd?</h3>
+          <h3>Release en broncode</h3>
           <ul class="dl-list">
-            <li><span>Download</span>Nieuwste installer</li>
-            <li><span>Sleutel</span>Je licentiesleutel</li>
-            <li><span>Facturen</span>Bonnen en btw</li>
-            <li><span>Opzeggen</span>Per maand of per jaar</li>
+            <li><span>Release</span>v1.0.4 op GitHub</li>
+            <li><span>Changelog</span>Wat er per versie verandert</li>
+            <li><span>Broncode</span>De hele repo</li>
           </ul>
-          <a class="btn" data-portal="1" href="#abonnement" style="width:100%;justify-content:center;margin-top:16px">Naar je account</a>
+          <a class="btn" href="https://github.com/DutchPuma/SoloRender/releases/tag/v1.0.4" style="width:100%;justify-content:center;margin-top:16px">Bekijk de release</a>
         </div>
       </div>
 
@@ -361,8 +329,6 @@ take: Mix stems
     <div class="wrap">
       <h2>In twee minuten in FL Studio</h2>
       <p class="sub">Uitpakken, installeren, en dan één keer instellen welke sporen een stem worden.</p>
-      <p class="sub"><strong>Nog niet beschikbaar.</strong> De abonnementen en de installer gaan binnenkort open; deze stappen zijn voor daarna.</p>
-
       <ol class="steps">
         <li><div>Pak de zip uit en start de installer.<code class="inch">unzip SoloRender-1.0.4-macOS.zip<br>cd SoloRender-1.0.4-macOS &amp;&amp; bash install.sh</code></div></li>
         <li><div>In FL: <b>Options → Manage plugins → Find more plugins</b> en zet de VST3-map aan. SoloRender staat er daarna bij als <b>SoloRender</b>.</div></li>
@@ -403,7 +369,7 @@ take: Mix stems
 
       <details>
         <summary>Wat kost het?</summary>
-        <p>€ 1,99 per maand of € 19,99 per jaar, inclusief btw, voor Vocal Rack én SoloRender samen. Je betaalt straks via Lemon Squeezy en kunt maandelijks opzeggen. Er zit geen telemetrie in de plugin.</p>
+        <p>Nu niets. Deze 1.0.4 deel ik gratis met vrienden, zonder account of sleutel. Vanaf volgende week komen er abonnementen: € 1,99 per maand of € 19,99 per jaar, inclusief btw, voor SoloRender én Vocal Rack samen. Deze versie heeft geen licentiecode, dus er verandert niets als je niets afsluit. Er zit geen telemetrie in de plugin.</p>
       </details>
 
       <details>
@@ -443,34 +409,11 @@ take: Mix stems
       </div>
     </div>
     <p class="fine">
-      Versie 1.0.4 · abonnement € 1,99 per maand of € 19,99 per jaar · macOS 11+ · VST3 + AU · pluginval strictness 10 groen voor beide formaten.
-      Betaling en facturen straks via Lemon Squeezy. Geen telemetrie in de plugin.
+      Versie 1.0.4 · nu gratis · macOS 11+ · VST3 + AU · pluginval strictness 10 groen voor beide formaten.
+      Geen telemetrie in de plugin.
     </p>
   </div>
 </footer>
-
-<script>
-  // Lemon Squeezy: zet hier de checkout-links van de twee varianten en de account-URL.
-  // Zolang ze leeg zijn, blijven de knoppen op deze pagina staan en verschijnt de melding hierboven.
-  const CHECKOUT = { monthly: "", yearly: "" };
-  const PORTAL = "";
-  const note = document.getElementById("checkout-note");
-  const ready = CHECKOUT.monthly && CHECKOUT.yearly;
-  if (ready && note) note.hidden = true;
-  function uit (el) {
-    el.setAttribute("aria-disabled", "true");
-    el.removeAttribute("href");
-    el.setAttribute("tabindex", "-1");
-  }
-  document.querySelectorAll("[data-checkout]").forEach(function (el) {
-    if (ready) el.href = CHECKOUT[el.dataset.checkout];
-    else uit(el);
-  });
-  document.querySelectorAll("[data-portal]").forEach(function (el) {
-    if (PORTAL) el.href = PORTAL;
-    else uit(el);
-  });
-</script>
 
 </body>
 </html>
