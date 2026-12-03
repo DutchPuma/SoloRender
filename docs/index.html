@@ -249,6 +249,7 @@
         kan één keer waarschuwen. Ga naar <em>Systeeminstellingen → Privacy en beveiliging</em> en kies
         <em>Toch openen</em>, of zet in één regel:
         <code>xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/VST3/SoloRender.vst3</code>
+        Herhaal dat voor <code>~/Library/Audio/Plug-Ins/Components/SoloRender.component</code> als je de AU gebruikt.
       </p>
     </div>
   </section>
@@ -359,7 +360,7 @@ take: Mix stems
 
       <details>
         <summary>Waarom waarschuwt macOS bij de eerste start?</summary>
-        <p>De plugin is ad-hoc getekend en niet genotariseerd door Apple; dat kan pas met een Apple Developer ID. Ga naar <em>Systeeminstellingen → Privacy en beveiliging</em>, scroll naar beneden en kies <em>Toch openen</em>. Of zet in Terminal <code>xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/VST3/SoloRender.vst3</code>.</p>
+        <p>De plugin is ad-hoc getekend en niet genotariseerd door Apple; dat kan pas met een Apple Developer ID. Ga naar <em>Systeeminstellingen → Privacy en beveiliging</em>, scroll naar beneden en kies <em>Toch openen</em>. Of zet in Terminal <code>xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/VST3/SoloRender.vst3</code>, en hetzelfde voor de AU in <code>~/Library/Audio/Plug-Ins/Components/SoloRender.component</code>.</p>
       </details>
 
       <details>
